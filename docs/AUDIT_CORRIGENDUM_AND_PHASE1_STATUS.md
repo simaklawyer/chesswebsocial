@@ -183,3 +183,22 @@ CI run #36, commit 2fd5c91585da1838c7c4f4d9a2eea9dd769b1920:
 - Deno check Edge Function — success.
 
 **Ограничение:** исходные семь SQL migrations пока не перенесены в репозиторий. Новая ranked-integrity migration зависит от них и не должна применяться отдельно. Edge Function не развёртывать до переноса исходных миграций, чистого staging apply и двухклиентского acceptance. CI подтверждает TypeScript/build/unit tests/Deno typing, но не исполняет PostgreSQL migration и не доказывает runtime корректность SQL.
+
+
+## 11. Проверка контракта в CI и актуальный README
+
+- Добавлен `scripts/verify-server-contract.mjs`: статически проверяет девять SQL-инвариантов ranked-integrity migration, передачу `p_ply_count` из Edge Function, использование helper и `verify_jwt=true`.
+- Скрипт явно выводит `Deployment readiness: BLOCKED`, пока семь базовых миграций не присутствуют в репозитории. Это предупреждение, а не утверждение, что SQL применён.
+- CI запускает `npm run verify:server-contract` перед TypeScript и unit tests.
+- README заменён с первоначального scaffold-описания на фактическое состояние и явный запрет на `supabase db push` / deploy до staging acceptance.
+
+CI run #48, commit `19bab0b49b59d4e6552978c05d643e8e480bf4dc`:
+- static server contract — success (9 invariants; deployment blocked as expected);
+- npm ci — success;
+- npm audit — 0 vulnerabilities;
+- typecheck — success;
+- **88 tests / 14 test files — passed**;
+- production build — success;
+- Deno check — success.
+
+Static verification does not execute PostgreSQL. SQL runtime and the seven base migrations remain the deployment blocker.
