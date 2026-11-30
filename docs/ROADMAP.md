@@ -18,7 +18,8 @@ A checkbox is marked complete only where the current branch contains implementat
 ## Phase 2 — online foundation
 - [x] Server-authoritative game-action Edge Function draft with legal-move, server-clock and CAS checks.
 - [x] Ordered Supabase schema migrations for matchmaking, profiles, private rooms, time controls, rematches and ranked-integrity controls.
-- [x] CI migration replay on a fresh PostgreSQL 16 database, plus static SQL contract checks.
+- [x] CI migration replay on a fresh PostgreSQL 16 database, plus RPC runtime smoke coverage for matchmaking, private rooms, heartbeat, CAS, rematch and ELO eligibility.
+- [x] Static SQL contract checks covering source migrations and runtime smoke scenarios.
 - [ ] Supabase Auth client integration and persistent anonymous sessions.
 - [ ] Connect Canvas gameplay UI to matchmaking, private rooms, RPC actions and Realtime updates.
 - [ ] Reconnect/recovery and two-client acceptance against a real Supabase staging project.
@@ -32,7 +33,7 @@ A checkbox is marked complete only where the current branch contains implementat
 - [ ] Test lifecycle events, ads, purchases, leaderboards, and invitations.
 
 ## Phase 4 — release readiness
-- [x] Automated typecheck, unit tests, production builds, dependency audit and PostgreSQL migration replay.
+- [x] Automated typecheck, unit tests, production builds, dependency audit and PostgreSQL migration/runtime checks.
 - [ ] Mobile performance and cross-browser testing.
 - [ ] Privacy, moderation, monetization, and platform compliance review.
 - [ ] Staged rollout and production monitoring.
