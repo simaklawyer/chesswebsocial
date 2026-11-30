@@ -37,6 +37,7 @@ type GameRow = {
   black_time_ms: number;
   updated_at: string;
   version: number;
+  ply_count: number;
 };
 
 type ActionBody =
@@ -135,6 +136,7 @@ async function commit(
     lastMove: string | null;
     whiteTimeMs: number;
     blackTimeMs: number;
+    plyCount: number;
     status: 'playing' | 'finished';
     winner: 'white' | 'black' | 'draw' | null;
   },
@@ -147,6 +149,7 @@ async function commit(
     p_last_move: values.lastMove,
     p_white_time_ms: values.whiteTimeMs,
     p_black_time_ms: values.blackTimeMs,
+    p_ply_count: values.plyCount,
     p_status: values.status,
     p_winner: values.winner,
   });
@@ -212,7 +215,7 @@ export default {
         if (!clock.expired) throw new HttpError('Серверное время ещё не истекло.', 409);
         const finished = await commit(admin, row, {
           fen: row.fen, pgn: row.pgn, lastMove: row.last_move,
-          whiteTimeMs, blackTimeMs, status: 'finished',
+          whiteTimeMs, blackTimeMs, plyCount: row.ply_count, status: 'finished',
           winner: timeoutWinnerForPosition(row, clock.activeColor),
         });
         return json({ game: finished });
@@ -221,7 +224,7 @@ export default {
       if (body.action === 'resign') {
         const finished = await commit(admin, row, {
           fen: row.fen, pgn: row.pgn, lastMove: row.last_move,
-          whiteTimeMs, blackTimeMs, status: 'finished',
+          whiteTimeMs, blackTimeMs, plyCount: row.ply_count, status: 'finished',
           winner: clock.expired ? timeoutWinnerForPosition(row, clock.activeColor) : opposite(playerColor),
         });
         return json({ game: finished });
@@ -258,7 +261,7 @@ export default {
       const winner = isFinished ? (chess.isCheckmate() ? playerColor : 'draw') : null;
       const updated = await commit(admin, row, {
         fen: chess.fen(), pgn: chess.pgn(), lastMove: canonicalUci,
-        whiteTimeMs, blackTimeMs, status: isFinished ? 'finished' : 'playing', winner,
+        whiteTimeMs, blackTimeMs, plyCount: row.ply_count + 1, status: isFinished ? 'finished' : 'playing', winner,
       });
 
       return json({ game: updated });
