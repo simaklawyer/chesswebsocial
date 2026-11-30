@@ -284,3 +284,43 @@ CI run #63, commit `4fc71e610245c5248d447f854b716f6eb7bcecbb`, завершил�
 - добавить rate limiting, abuse monitoring и мобильные браузерные E2E тесты.
 
 PR #1 остаётся Draft; `main` не изменялась. Backend не развёртывался.
+
+
+## 16. PostgreSQL runtime smoke tests — выполнены
+
+Раздел уточняет предыдущий результат CI #63. Одного успешного DDL replay недостаточно, поэтому добавлены:
+- `scripts/smoke-postgres-multiplayer.sql` — исполняемый набор проверок RPC и триггеров на чистой тестовой PostgreSQL базе;
+- вызов этого набора из `scripts/verify-postgres-migrations.sh` после применения всех миграций и проверки схемы;
+- расширение `scripts/verify-server-contract.mjs`: статически проверяется наличие основных сценариев smoke-набора.
+
+Smoke test в CI выполняет:
+1. Создание двух пользователей и public matchmaking в одну партию.
+2. Создание третьего пользователя в очереди; heartbeat сохраняет исходный `queue_started_at`; отмена поиска удаляет принадлежащую пользователю запись.
+3. Создание приватной комнаты и присоединение четвёртого пользователя по коду.
+4. Проверку, что роль `authenticated` не может вызвать service-only `commit_game_state`.
+5. Четыре последовательных CAS-коммита, каждый с увеличением `ply_count) ровно на один.
+6. Отклонение изменения позиции без прироста ply counter и отклонение устаревшей версии состояния.
+7. Завершение партии и выдачу первого ELO award.
+8. Запрос rematch, получение pending offer оппонентом и принятие с созданием новой партии.
+9. Проверку, что повторная партия той же пары в тот же UTC-день не меняет ELO повторно.
+10. Проверку, что партия короче четырёх полуходов не получает ELO, но учитывается в W/D/L статистике.
+
+CI run #67, commit `31b8d658b220fb4d6ab9861ff9e2b7726c67223e`, завершился успешно:
+- frontend job — success;
+- PostgreSQL 16 migration + runtime job — success;
+- в логах подтверждено: `matchmaking, private rooms, heartbeat, CAS, rematch and ranked-integrity runtime smoke tests passed`;
+- `npm audit` — 0 vulnerabilities;
+- static server contract — 41 SQL invariants passed;
+- TypeScript — success;
+- **95 tests / 15 test files — passed**;
+- production build и Deno check — success.
+
+В последующем commit статический verifier усилен до 52 проверок: добавлены проверки того, что smoke SQL файл содержит обязательные сценарии. Для нового verifier требуется отдельный CI run.
+
+### Что всё ещё не покрыто
+
+Это один SQL runtime smoke test внутри одной транзакции и одного PostgreSQL процесса. Он не является двухклиентским сетевым тестом, не моделирует конкурентные транзакции и не проверяет Supabase Realtime доставку по сети. Также не заменяет настоящий Supabase Auth/RLS с двумя независимыми пользовательскими сессиями.
+
+Остаются отдельные staging тесты: две параллельные matchmaking сессии, гонки при join/cancel/rematch, timeout/resign через Edge Function, duplicate request/idempotency, конкурентный CAS от двух клиентов, reconnect, фактическое распространение Realtime событий, а также browser E2E для Canvas UI.
+
+PR #1 остаётся Draft; `main` не изменялась. Backend не развёртывался.
