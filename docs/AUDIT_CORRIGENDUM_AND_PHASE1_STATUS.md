@@ -247,3 +247,40 @@ CI run #57, commit `93de82ca5934e93b7e4f0ab05f3eb46b05684c51`:
 - **95 tests / 15 test files — passed**;
 - production build — success;
 - Deno check Edge Function — success.
+
+
+## 15. Базовые миграции перенесены; PostgreSQL 16 replay подтверждён
+
+Этот раздел supersedes более ранние пункты документа, где говорилось, что семь исходных миграций отсутствуют в репозитории и PostgreSQL replay ещё не выполнялся.
+
+### Что изменилось
+
+- Все семь SQL migrations из вложенного `chess-online-1.0.0.zip` добавлены в `supabase/migrations/` в исходном timestamp-порядке.
+- Git blob SHA каждого из семи файлов сверены с Git SHA исходного SQL-файла из распакованного архива; все совпали.
+- Ветка содержит восьмую миграцию `20261130000100_ranked_integrity.sql`, которая зависит от базовых таблиц `games` и `player_profiles`.
+- `scripts/verify-server-contract.mjs` теперь проверяет наличие и порядок всех семи базовых файлов и 41 SQL-инвариант.
+
+### PostgreSQL CI
+
+Добавлен `scripts/verify-postgres-migrations.sh` и отдельный CI job `verify-postgres-migrations` на PostgreSQL 16. Скрипт создаёт одноразовую БД, минимальную Supabase-совместимую основу (роли `anon`, `authenticated`, `service_role`; схема `auth`; функции `auth.uid()` и `auth.role()`; публикация `supabase_realtime`), затем применяет все восемь файлов по порядку.
+
+CI run #63, commit `4fc71e610245c5248d447f854b716f6eb7bcecbb`, завершился успешно:
+- frontend/contract job — success;
+- PostgreSQL migration replay job — success;
+- все 8 миграций применены с нуля;
+- прошли проверки таблиц `games`, `player_profiles`, `rematch_offers`, `game_rating_awards`;
+- прошли проверки RPC signatures и разделения EXECUTE прав между `authenticated`, `anon` и `service_role`;
+- RLS включён на ключевых таблицах;
+- `games` и `rematch_offers` присутствуют в `supabase_realtime`.
+
+### Текущий статус и ограничения
+
+Это подтверждает применение цепочки на чистом PostgreSQL 16 с совместимым тестовым scaffold. Это **не** означает, что migrations применены к пользовательскому Supabase project или что реальный Supabase Auth/Reatime runtime проверен.
+
+По-прежнему необходимо:
+- применить миграции на отдельном Supabase staging project и проверить managed Auth/RLS/RPC;
+- запустить два независимых клиента и проверить matchmaking races, приватные комнаты, rematch, heartbeat, timeout/resign, concurrent CAS и reconnect;
+- подключить Supabase Auth, RPC, Edge Function и Realtime к текущему Canvas UI;
+- добавить rate limiting, abuse monitoring и мобильные браузерные E2E тесты.
+
+PR #1 остаётся Draft; `main` не изменялась. Backend не развёртывался.
