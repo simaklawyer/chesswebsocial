@@ -144,4 +144,7 @@ SQL
 echo "Running multiplayer and ranked-integrity RPC smoke tests..."
 psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file scripts/smoke-postgres-multiplayer.sql
 
-echo "PostgreSQL migration replay, schema assertions and runtime smoke tests passed."
+echo "Running parallel-session matchmaking and CAS race tests..."
+bash scripts/smoke-postgres-concurrency.sh
+
+echo "PostgreSQL migration replay, RPC runtime smoke tests and concurrency checks passed."
