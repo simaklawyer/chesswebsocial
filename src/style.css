@@ -1,7 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-
 :root {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
   color: #f3eee6;
   background: #100e0c;
   font-synthesis: none;
@@ -68,7 +66,7 @@ button:focus-visible, a:focus-visible, canvas:focus-visible {
   background: linear-gradient(145deg, #34271c, #1a1511);
 }
 .brand-name {
-  font: 800 13px/1 'Manrope', sans-serif;
+  font: 800 13px/1 Inter, 'Segoe UI', sans-serif;
   letter-spacing: .12em;
 }
 .brand-name span { color: var(--gold); }
@@ -228,7 +226,7 @@ h1 {
   border-bottom: 1px solid var(--line);
   font: 700 12px 'Manrope', sans-serif;
 }
-.muted { color: #82786d; font: 500 10px 'DM Sans', sans-serif; }
+.muted { color: #82786d; font: 500 10px Inter, 'Segoe UI', sans-serif; }
 .move-list {
   min-height: 120px;
   max-height: 290px;
