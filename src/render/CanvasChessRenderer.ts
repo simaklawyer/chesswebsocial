@@ -91,6 +91,10 @@ export class CanvasChessRenderer {
     this.drag = null;
   }
 
+  cancelAnimation(): void {
+    this.animation = null;
+  }
+
   animate(from: string, to: string, durationMs: number, done: () => void): void {
     if (durationMs <= 0) {
       this.animation = null;
