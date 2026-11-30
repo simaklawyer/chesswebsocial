@@ -161,3 +161,25 @@ CI run #36, commit 2fd5c91585da1838c7c4f4d9a2eea9dd769b1920:
 - Принять отдельное лицензионное решение по Stockfish GPL-3.0; пока движок не входит в bundle.
 - Провести браузерные E2E-проверки Canvas/Worker на мобильных viewport, touch/pointercancel, DPR, ориентации и доступности.
 - UI турниров, задач, Storm, чата и анализа пока не подключён; эти модули остаются изолированными библиотеками.
+
+
+## 10. Server hardening — ranked eligibility and clock contract
+
+В архиве `Shahmatyall.zip` повторно проверен вложенный `chess-online-1.0.0.zip`: он содержит семь исходных SQL migrations, `schema.sql`, `supabase/config.toml`, Edge Function и тесты. Перечень и назначение миграций зафиксированы в `docs/SUPABASE_PHASE2_HARDENING.md`.
+
+В текущую ветку добавлено:
+- `src/services/multiplayer/serverClock.ts` — валидация серверной отметки времени, стороны хода из FEN, неотрицательных часов и безопасный подсчёт следующего полухода.
+- Edge Function теперь передаёт `p_ply_count`: +1 только для валидированного шахматного хода, без увеличения при resign/timeout.
+- `supabase/migrations/20261130000100_ranked_integrity.sql` — расширенная CAS RPC с серверным ply counter; ELO начисляется только после 4+ полуходов и не более одного раза для одной пары игроков за UTC-день. W/D/L статистика сохраняется и для коротких/повторных партий.
+- `supabase/config.toml` — включена обязательная JWT-проверка Edge Function.
+- Добавлены unit-тесты часов и счётчика полуходов.
+
+Последняя проверка после этих изменений — CI run #45, commit `70de652adaaa3d9d57d0e17cac7d31d6521950f8`:
+- `npm ci` — success;
+- `npm audit` — 0 vulnerabilities;
+- TypeScript — success;
+- **88 tests / 14 test files — passed**;
+- production build — success;
+- Deno check Edge Function — success.
+
+**Ограничение:** исходные семь SQL migrations пока не перенесены в репозиторий. Новая ranked-integrity migration зависит от них и не должна применяться отдельно. Edge Function не развёртывать до переноса исходных миграций, чистого staging apply и двухклиентского acceptance. CI подтверждает TypeScript/build/unit tests/Deno typing, но не исполняет PostgreSQL migration и не доказывает runtime корректность SQL.
