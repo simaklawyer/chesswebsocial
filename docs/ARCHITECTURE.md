@@ -1,28 +1,41 @@
-# Architecture — initial direction
+# Architecture
 
-This document records constraints and candidate boundaries, not a final technology decision. It will be revised after the maintainer supplies existing project variants.
+This document describes the current implementation boundaries and the remaining integration work.
 
 ## Client
+
 - Vite + TypeScript.
-- HTML5 Canvas is the intended board renderer. The current bootstrap board uses DOM buttons temporarily as a playable rules smoke test; it is not the final renderer.
-- chess.js is the client-side rules implementation.
-- Separate UI, application state, chess domain, transport, persistence, and platform integration.
+- `chess.js` is the client-side chess rules engine.
+- `CanvasChessRenderer` renders the board and pieces; rendering does not own chess rules.
+- The current `src/main.ts` wires a local hot-seat game and a training bot Worker to the Canvas screen.
+- Platform lifecycle and audio are behind separate service abstractions.
 
 ## Chess domain
-- Model game state transitions explicitly.
-- Cover promotion, castling, en passant, check, checkmate, stalemate, repetition, fifty-move rule, and insufficient material.
-- Keep clocks deterministic and testable. Online clock authority belongs on the server.
 
-## Online play
-Candidate progression:
-1. Local play and bot mode with a clean domain boundary.
-2. Authenticated matchmaking and server-authoritative game sessions.
-3. Reconnect, rematch, invitations, anti-abuse, ratings, and persistence.
+- Local game legality and terminal outcomes are delegated to `chess.js`.
+- Move history uses SAN/PGN representations.
+- The local clock is a development/playability feature; online clocks are authoritative only when derived and committed by the server.
+- The training bot is an offline development feature and cannot submit rated game actions.
 
-Supabase Realtime may fit an early prototype. A dedicated WebSocket service with PostgreSQL and Redis may be more appropriate at scale. Decide after reviewing the supplied variants, cost constraints, expected concurrency, and operational requirements.
+## Online play — implemented backend foundation
+
+The repository contains:
+1. Supabase migrations for games, player profiles, public matchmaking, private rooms, time controls, rematches and final lock-order hardening.
+2. A ranked-integrity migration adding server-maintained ply count, minimum-ply eligibility and a pair/day rating-award ledger.
+3. `game-action` Edge Function for authenticated participant checks, legal UCI validation, server-time clock calculations and compare-and-swap state commits.
+4. Static SQL contract checks and a PostgreSQL 16 migration-replay CI job.
+
+The frontend remains local-only. There is no Supabase browser client or persistent anonymous auth flow wired into `src/main.ts`; the Canvas controls do not yet call matchmaking RPCs or the Edge Function. Realtime subscriptions, reconnect UX and two-client flows are not yet integrated.
+
+Supabase staging is not configured in this branch. PostgreSQL CI uses a minimal compatibility scaffold to exercise SQL migration order and privileges. It cannot prove Supabase-managed Auth behaviour, project settings or actual network Realtime delivery.
 
 ## Platform bridge
-Define a typed platform-neutral interface for initialization, player identity, ads, purchases, leaderboards, and invitations. Keep SDK imports out of the chess domain. Build-time platform selection must not break local development.
+
+The platform-neutral interface defines lifecycle hooks, profile metadata and a separate signed identity assertion shape. External platform identifiers are not Supabase user identifiers. Concrete Yandex/VK adapters and server-side assertion verification remain unimplemented.
 
 ## Trust boundaries
-The server owns move validation for online games, clocks, outcomes, ratings, matchmaking, and purchase verification. Browser input and client storage are untrusted.
+
+- Online move legality, clocks, outcomes, CAS versioning and rating eligibility belong on the server.
+- Browser input, local storage, bot output and platform profile metadata are untrusted.
+- Platform identity must be verified from signed provider data before it can be associated with an authenticated game account.
+- Ads and purchases must be confirmed by platform/server evidence; the development adapter never fabricates rewarded-ad success or payment entitlements.
