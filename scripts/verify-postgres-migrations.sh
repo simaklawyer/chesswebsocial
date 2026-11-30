@@ -141,4 +141,7 @@ select
    where n.nspname = 'public') as public_functions;
 SQL
 
-echo "PostgreSQL migration replay and final-schema assertions passed."
+echo "Running multiplayer and ranked-integrity RPC smoke tests..."
+psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file scripts/smoke-postgres-multiplayer.sql
+
+echo "PostgreSQL migration replay, schema assertions and runtime smoke tests passed."
