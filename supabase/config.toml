@@ -1,0 +1,4 @@
+project_id = "chesswebsocial"
+
+[functions.game-action]
+verify_jwt = true
