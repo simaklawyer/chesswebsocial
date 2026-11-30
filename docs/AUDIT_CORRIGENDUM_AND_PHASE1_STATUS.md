@@ -56,3 +56,52 @@ README архива заявляет 57 тестов для команды `npm 
 ## 5. Неподтверждённое состояние
 
 На момент этого дополнения изменения находятся в feature-ветке. До успешного CI нельзя утверждать, что основной TypeScript проект собирается с новыми модулями. До добавления/применения Supabase migrations нельзя считать Edge Function развёртываемой. Живой матч двух сессий, восстановление после reconnect и platform identity ещё не тестировались в staging.
+
+
+## 6. Дальнейшая интеграция после первого CI-green
+
+После исправления source audit и добавления первых алгоритмов проект получил полноценный Canvas-экран локальной игры.
+
+### Canvas и UI
+
+Добавлены:
+- `src/render/CanvasChessRenderer.ts` — собственные векторные контуры фигур, тёплая палитра, подсветки последнего хода/выбранной клетки/шаха, допустимые ходы и захват, анимация хода.
+- `src/render/scene.ts` — безопасное преобразование позиции chess.js в renderer snapshot; renderer не содержит шахматных правил.
+- Обработка pointer input, touch и drag-and-drop с единым coordinate mapper; есть корректная ориентация White/Black и fallback для Canvas roundRect.
+- Модальное окно превращения пешки, журнал ходов, undo/restart/flip, история SAN.
+- Локальные часы 10+0, включая завершение по флагу и ничью при недостаточном материале; история часов откатывается вместе с ходами.
+- Responsive mobile-first экран; внешние Google Fonts удалены — сборка не зависит от удалённой типографики.
+
+**Ограничение:** это локальная hot-seat партия на одном устройстве. ИИ, матчмейкинг, авторизация и realtime не подключены к этому экрану.
+
+### Platform и sound foundation
+
+Добавлены:
+- `PlatformAdapter` с отдельным типом signed identity assertion. External platform ID — только UI metadata, не Supabase user ID.
+- `DevAdapter`, который не имитирует подтверждённую rewarded-рекламу и не обещает покупки.
+- `PlatformManager` и `PauseController` с независимыми причинами паузы.
+- `SoundManager` с короткими WebAudio cues; звук создаётся программно, не загружается с CDN.
+
+В локальный экран подключены звуковые cues ход/взятие/шах/мат и mute при скрытой вкладке. Настоящие Yandex/VK SDK adapters, серверная проверка внешней идентичности и покупки всё ещё не подключены.
+
+### Зависимости и CI
+
+npm audit обнаружил 3 advisories в тестовой зависимости:
+- `vitest` — critical;
+- `tinypool` — critical;
+- `@vitest/mocker` — moderate.
+
+Root зависимости обновлены: Vite `^6.4.0`, Vitest `^5.1.2`. В CI отчёт npm audit после обновления показал 0 vulnerabilities. Node 22 на GitHub Actions удовлетворяет требованиям текущего Vitest 5; проект должен сохранять Node не ниже 22.12.
+
+Последний подтверждённый полный прогон перед подключением звука: typecheck, все 76 тестов, production build и Deno check Edge Function успешны. После добавления звука выполняется следующий прогон; итоговый статус нужно брать с последнего commit SHA.
+
+### Что ещё не выполнено
+
+- Root package-lock и переход на `npm ci` — не выполнены; CI пока делает `npm install`.
+- Supabase migrations из исходного 1.0.0 не перенесены в репозиторий и не применены к чистой staging базе.
+- Edge Function прошла Deno typecheck, но без migrations нельзя развёртывать её в Supabase.
+- `ply_count`, ranked eligibility, защита от farming и rate limit пар игроков пока не реализованы.
+- Realtime reconnect, two-client staging acceptance, concurrent write race tests не выполнены.
+- Stockfish binary не включён; решение по GPL-3.0 остаётся открытым.
+- Yandex/VK SDK adapters и proof verification на сервере не реализованы.
+- Canvas screen ещё требует browser/E2E тестов на реальном mobile viewport, touch, devicePixelRatio и orientation.
