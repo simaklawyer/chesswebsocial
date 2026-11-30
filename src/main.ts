@@ -283,7 +283,9 @@ function updateOnlineControls(): void {
 
   onlineRoomCode.hidden = !hasPrivateCode;
   onlineRoomCodeValue.textContent = hasPrivateCode ? onlineGame?.invite_code ?? '' : '';
-  onlineRematchBox.hidden = !pendingRematch || pendingRematch.status !== 'pending';
+  const incomingRematch = pendingRematch?.status === 'pending' &&
+    pendingRematch.to_player_id === onlinePlayerId;
+  onlineRematchBox.hidden = !incomingRematch;
   onlineRematchAcceptButton.disabled = !ready || onlineActionPending;
   onlineRematchDeclineButton.disabled = !ready || onlineActionPending;
 
@@ -295,8 +297,8 @@ function updateOnlineControls(): void {
     : '<span class="action-icon">＋</span> Новая партия';
 }
 
-function canCurrentPlayerMove(): boolean {
-  if (timedOutColor !== null || game.isGameOver() || botThinking || pendingPromotion) return false;
+function canCurrentPlayerMove(allowPromotion = false): boolean {
+  if (timedOutColor !== null || game.isGameOver() || botThinking || (!allowPromotion && pendingPromotion)) return false;
   if (onlineActionPending) return false;
   if (!onlineMode) return !botMode || game.turn() !== 'b';
   if (!onlineGame || onlineGame.status !== 'playing' || !onlinePlayerId) return false;
@@ -484,24 +486,31 @@ async function initializeOnline(): Promise<void> {
 }
 
 async function submitOnlineMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): Promise<void> {
-  if (!multiplayer || !onlineGame || !canCurrentPlayerMove()) return;
+  if (!multiplayer || !onlineGame || !canCurrentPlayerMove(true)) return;
   const candidate = new Chess();
   candidate.load(game.fen());
-  let candidateMove;
+  let moveUci: string;
+  let isCapture = false;
   try {
-    candidateMove = candidate.move({ from, to, ...(promotion ? { promotion } : {}) });
+    const candidateMove = candidate.move({ from, to, ...(promotion ? { promotion } : {}) });
+    if (!candidateMove) return;
+    moveUci = `${candidateMove.from}${candidateMove.to}${candidateMove.promotion ?? ''}`;
+    isCapture = Boolean(candidateMove.captured);
   } catch {
     return;
   }
-  if (!candidateMove) return;
-  const moveUci = `${candidateMove.from}${candidateMove.to}${candidateMove.promotion ?? ''}`;
 
   onlineActionPending = true;
+  selected = null;
+  pendingPromotion = null;
+  promotionLayer.hidden = true;
+  renderer.clearDrag();
   updateOnlineControls();
   status.textContent = 'Отправляем ход на сервер…';
+  render();
   try {
     const updated = await multiplayer.sendMove(onlineGame.id, moveUci);
-    sounds.play(candidateMove.captured ? 'capture' : 'move');
+    sounds.play(isCapture ? 'capture' : 'move');
     applyOnlineGame(updated);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Сервер отклонил ход.';
@@ -753,7 +762,7 @@ function commitMove(
   fromBot = false,
 ): boolean {
   if (onlineMode) {
-    if (fromBot || !canCurrentPlayerMove()) return false;
+    if (fromBot || !canCurrentPlayerMove(true)) return false;
     void submitOnlineMove(from, to, promotion);
     return true;
   }
@@ -893,7 +902,21 @@ canvas.addEventListener('keydown', (event: KeyboardEvent) => {
   }
 });
 
-document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', () => {
+resetButton.addEventListener('click', async () => {
+  if (onlineMode) {
+    if (onlineGame?.status === 'waiting' && multiplayer) {
+      try {
+        if (onlineGame.room_type === 'private') await multiplayer.cancelPrivateGame(onlineGame.id);
+        else await multiplayer.cancelPublicSearch(onlineGame.id);
+      } catch (error) {
+        setOnlineNotice('Не удалось отменить ожидание', error instanceof Error ? error.message : 'Повторите попытку.');
+        return;
+      }
+    }
+    leaveOnlineMode();
+    setOnlineNotice('Локальный режим', 'Сетевая партия сохранена на сервере. Незавершённую игру можно восстановить при следующем подключении.');
+    return;
+  }
   botRequestId++;
   botThinking = false;
   game.reset();
@@ -913,7 +936,7 @@ document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', (
 });
 
 undoButton.addEventListener('click', () => {
-  if (pendingPromotion) return;
+  if (onlineMode || pendingPromotion) return;
   botRequestId++;
   botThinking = false;
   const plies = botMode && game.history().length >= 2 ? 2 : 1;
@@ -943,7 +966,7 @@ document.querySelector<HTMLButtonElement>('#flip')!.addEventListener('click', ()
 });
 
 botToggle.addEventListener('click', () => {
-  if (game.history().length > 0 || botThinking) return;
+  if (onlineMode || game.history().length > 0 || botThinking) return;
   botMode = !botMode;
   botRequestId++;
   selected = null;
@@ -978,6 +1001,174 @@ promotionLayer.addEventListener('click', (event) => {
     pendingPromotion = null;
     promotionLayer.hidden = true;
     selected = null;
+    render();
+  }
+});
+
+onlineInviteCode.addEventListener('input', () => {
+  onlineInviteCode.value = onlineInviteCode.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 8);
+  updateOnlineControls();
+});
+
+onlineFindButton.addEventListener('click', async () => {
+  if (!multiplayer || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    await ensureOnlineIdentity();
+    const gameState = await multiplayer.findOrCreateGame(onlineTimeControl.value as TimeControl);
+    applyOnlineGame(gameState);
+  } catch (error) {
+    setOnlineNotice('Не удалось найти соперника', error instanceof Error ? error.message : 'Проверьте соединение и настройки Supabase.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineCreatePrivateButton.addEventListener('click', async () => {
+  if (!multiplayer || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    await ensureOnlineIdentity();
+    const gameState = await multiplayer.createPrivateGame(onlineTimeControl.value as TimeControl);
+    applyOnlineGame(gameState);
+    setOnlineNotice('Приватная комната создана', 'Скопируйте код и отправьте его сопернику. Начало партии произойдёт после его подключения.');
+  } catch (error) {
+    setOnlineNotice('Не удалось создать комнату', error instanceof Error ? error.message : 'Проверьте соединение и настройки Supabase.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineJoinPrivateButton.addEventListener('click', async () => {
+  if (!multiplayer || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    await ensureOnlineIdentity();
+    const gameState = await multiplayer.joinPrivateGame(onlineInviteCode.value);
+    onlineInviteCode.value = '';
+    applyOnlineGame(gameState);
+  } catch (error) {
+    setOnlineNotice('Не удалось войти в комнату', error instanceof Error ? error.message : 'Проверьте код и повторите попытку.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineCopyCodeButton.addEventListener('click', async () => {
+  const code = onlineGame?.invite_code;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    setOnlineNotice('Код скопирован', 'Отправьте его сопернику для входа в приватную комнату.');
+  } catch {
+    setOnlineNotice('Код комнаты', `Скопируйте код вручную: ${code}`);
+  }
+});
+
+onlineCancelButton.addEventListener('click', async () => {
+  if (!multiplayer || !onlineGame || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    if (onlineGame.room_type === 'private') await multiplayer.cancelPrivateGame(onlineGame.id);
+    else await multiplayer.cancelPublicSearch(onlineGame.id);
+    leaveOnlineMode();
+    setOnlineNotice('Поиск отменён', 'Можно начать новый поиск или создать приватную комнату.');
+  } catch (error) {
+    setOnlineNotice('Не удалось отменить поиск', error instanceof Error ? error.message : 'Комната уже могла быть подключена к игре.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineResignButton.addEventListener('click', async () => {
+  if (!multiplayer || !onlineGame || onlineActionPending) return;
+  if (!window.confirm('Сдаться в этой партии?')) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    applyOnlineGame(await multiplayer.resign(onlineGame.id));
+  } catch (error) {
+    setOnlineNotice('Не удалось сдаться', error instanceof Error ? error.message : 'Повторите попытку.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineClaimTimeoutButton.addEventListener('click', async () => {
+  if (!multiplayer || !onlineGame || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    applyOnlineGame(await multiplayer.claimTimeout(onlineGame.id));
+  } catch (error) {
+    setOnlineNotice('Сервер не подтвердил просрочку', error instanceof Error ? error.message : 'Время проверяется сервером. Обновите часы и повторите попытку.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineRematchRequestButton.addEventListener('click', async () => {
+  if (!multiplayer || !onlineGame || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    pendingRematch = await multiplayer.requestRematch(onlineGame.id);
+    setOnlineNotice('Предложение реванша отправлено', 'Ожидаем ответа соперника.');
+  } catch (error) {
+    setOnlineNotice('Не удалось предложить реванш', error instanceof Error ? error.message : 'Повторите попытку.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineRematchAcceptButton.addEventListener('click', async () => {
+  if (!multiplayer || !pendingRematch || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    const nextGame = await multiplayer.respondRematch(pendingRematch.id, true);
+    pendingRematch = null;
+    if (nextGame) applyOnlineGame(nextGame);
+  } catch (error) {
+    setOnlineNotice('Не удалось принять реванш', error instanceof Error ? error.message : 'Предложение могло истечь.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+});
+
+onlineRematchDeclineButton.addEventListener('click', async () => {
+  if (!multiplayer || !pendingRematch || onlineActionPending) return;
+  onlineActionPending = true;
+  updateOnlineControls();
+  try {
+    await multiplayer.respondRematch(pendingRematch.id, false);
+    pendingRematch = null;
+    setOnlineNotice('Реванш отклонён');
+  } catch (error) {
+    setOnlineNotice('Не удалось отклонить реванш', error instanceof Error ? error.message : 'Повторите попытку.');
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
     render();
   }
 });
@@ -1035,6 +1226,10 @@ document.addEventListener('visibilitychange', () => {
   sounds.setMuted('hidden', document.hidden);
 });
 window.addEventListener('pagehide', () => {
+  stopOnlineGameSubscription();
+  rematchUnsubscribe?.();
+  rematchUnsubscribe = null;
+  void multiplayer?.dispose();
   sounds.dispose();
   botWorker.terminate();
 });
@@ -1065,3 +1260,4 @@ if (typeof ResizeObserver !== 'undefined') {
 
 renderer.resize(canvas.parentElement?.clientWidth ?? 320);
 render();
+void initializeOnline();
