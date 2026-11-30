@@ -329,9 +329,15 @@ function finishAnimation(from: Square, to: Square): void {
   animationFrame = requestAnimationFrame(frame);
 }
 
-function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): boolean {
+function commitMove(
+  from: Square,
+  to: Square,
+  promotion?: 'q' | 'r' | 'b' | 'n',
+  fromBot = false,
+): boolean {
   if (timedOutColor !== null || game.isGameOver()) return false;
-  if (botMode && game.turn() === 'b' && !botThinking) return false;
+  if (botMode && game.turn() === 'b' && !botThinking && !fromBot) return false;
+  if (fromBot && (!botMode || game.turn() !== 'b')) return false;
   syncClock();
   if (timedOutColor !== null) {
     render();
@@ -346,6 +352,7 @@ function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n')
   };
   try {
     const move = game.move({ from, to, ...(promotion ? { promotion } : {}) });
+    if (fromBot) botThinking = false;
     clockHistory.push(clockSnapshot);
     sounds.play(move.captured ? 'capture' : 'move');
     if (game.isCheckmate()) sounds.play('checkmate');
@@ -577,8 +584,8 @@ botWorker.addEventListener('message', (event: MessageEvent<BotWorkerResponse>) =
     render();
     return;
   }
-  botThinking = false;
   if (response.error || !response.move) {
+    botThinking = false;
     render();
     status.textContent = response.error ?? 'Бот не нашёл ход';
     return;
@@ -587,11 +594,12 @@ botWorker.addEventListener('message', (event: MessageEvent<BotWorkerResponse>) =
   const validFrom = /^[a-h][1-8]$/.test(from);
   const validTo = /^[a-h][1-8]$/.test(to);
   if (!validFrom || !validTo || (promotion && !['q','r','b','n'].includes(promotion))) {
+    botThinking = false;
     render();
     status.textContent = 'Ошибка ответа шахматного бота';
     return;
   }
-  commitMove(from as Square, to as Square, promotion as 'q' | 'r' | 'b' | 'n' | undefined);
+  commitMove(from as Square, to as Square, promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
 });
 
 botWorker.addEventListener('error', () => {
