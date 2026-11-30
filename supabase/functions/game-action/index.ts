@@ -215,7 +215,7 @@ export default {
       if (body.action === 'resign') {
         const finished = await commit(admin, row, {
           fen: row.fen, pgn: row.pgn, lastMove: row.last_move,
-          whiteTimeMs, blackTimeMs, plyCount: row.ply_count, status: 'finished',
+          whiteTimeMs, blackTimeMs, plyCount: nextCommittedPlyCount(row.ply_count, false), status: 'finished',
           winner: clock.expired ? timeoutWinnerForPosition(row, clock.activeColor) : opposite(playerColor),
         });
         return json({ game: finished });
@@ -224,7 +224,7 @@ export default {
       if (clock.expired) {
         const finished = await commit(admin, row, {
           fen: row.fen, pgn: row.pgn, lastMove: row.last_move,
-          whiteTimeMs, blackTimeMs, plyCount: row.ply_count, status: 'finished',
+          whiteTimeMs, blackTimeMs, plyCount: nextCommittedPlyCount(row.ply_count, false), status: 'finished',
           winner: timeoutWinnerForPosition(row, clock.activeColor),
         });
         return json({ game: finished });
