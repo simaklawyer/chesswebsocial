@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { winnerAfterTimeout } from './services/multiplayer/timeoutRules';
 import { CanvasChessRenderer } from './render/CanvasChessRenderer';
+import { SoundManager } from './services/audio/SoundManager';
 import { createChessScene } from './render/scene';
 import './style.css';
 
@@ -83,6 +84,9 @@ root.innerHTML = `
           <button class="action-button secondary" id="flip" type="button">
             <span class="action-icon">⇅</span> Перевернуть
           </button>
+          <button class="action-button secondary" id="sound-toggle" type="button" aria-pressed="true">
+            <span class="action-icon">♫</span> Звук: вкл
+          </button>
           <button class="action-button primary" id="reset" type="button">
             <span class="action-icon">＋</span> Новая партия
           </button>
@@ -121,6 +125,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#chess-board')!;
 
 const game = new Chess();
 const renderer = new CanvasChessRenderer(canvas);
+const sounds = new SoundManager();
+const soundToggle = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
+let soundEnabled = true;
 const status = document.querySelector<HTMLElement>('#status')!;
 const moveCount = document.querySelector<HTMLElement>('#move-count')!;
 const moveList = document.querySelector<HTMLElement>('#move-list')!;
@@ -316,6 +323,9 @@ function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n')
   try {
     const move = game.move({ from, to, ...(promotion ? { promotion } : {}) });
     clockHistory.push(clockSnapshot);
+    sounds.play(move.captured ? 'capture' : 'move');
+    if (game.isCheckmate()) sounds.play('checkmate');
+    else if (game.isCheck()) sounds.play('check');
     selected = null;
     pendingPromotion = null;
     promotionLayer.hidden = true;
@@ -368,6 +378,7 @@ function selectSquare(square: Square): void {
 }
 
 canvas.addEventListener('pointerdown', (event: PointerEvent) => {
+  void sounds.unlock();
   if (pendingPromotion || game.isGameOver() || timedOutColor !== null) return;
   const squareText = renderer.clientToSquare(event.clientX, event.clientY);
   if (!squareText) return;
@@ -465,6 +476,14 @@ document.querySelector<HTMLButtonElement>('#flip')!.addEventListener('click', ()
   render();
 });
 
+soundToggle.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  sounds.setEnabled(soundEnabled);
+  soundToggle.setAttribute('aria-pressed', String(soundEnabled));
+  soundToggle.innerHTML = `<span class="action-icon">♫</span> Звук: ${soundEnabled ? 'вкл' : 'выкл'}`;
+  if (soundEnabled) void sounds.unlock();
+});
+
 promotionLayer.querySelectorAll<HTMLButtonElement>('[data-promotion]').forEach((button) => {
   button.addEventListener('click', () => {
     if (!pendingPromotion) return;
@@ -488,6 +507,11 @@ promotionLayer.addEventListener('click', (event) => {
     render();
   }
 });
+
+document.addEventListener('visibilitychange', () => {
+  sounds.setMuted('hidden', document.hidden);
+});
+window.addEventListener('pagehide', () => sounds.dispose());
 
 window.setInterval(() => {
   const expired = syncClock();
