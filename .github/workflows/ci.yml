@@ -35,3 +35,29 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno check supabase/functions/game-action/index.ts
+
+  verify-postgres-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: chesswebsocial_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chesswebsocial_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - name: Replay all migrations on PostgreSQL 16
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chesswebsocial_test
+        run: bash scripts/verify-postgres-migrations.sh
