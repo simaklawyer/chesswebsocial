@@ -3,6 +3,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { Chess, type PieceSymbol, type Square } from 'npm:chess.js@1.4.0';
 import { winnerAfterTimeout as getTimeoutWinner } from '../../../src/services/multiplayer/timeoutRules.ts';
 import { calculateElapsedClock, nextCommittedPlyCount } from '../../../src/services/multiplayer/serverClock.ts';
+import { ActionValidationError, parseActionBody, type ActionBody } from '../../../src/services/multiplayer/actionValidation.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,32 +42,61 @@ type GameRow = {
   ply_count: number;
 };
 
-type ActionBody =
-  | { action: 'move'; gameId: string; moveUci: string }
-  | { action: 'resign'; gameId: string }
-  | { action: 'claim_timeout'; gameId: string };
-
 const UCI_PATTERN = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function parseActionBody(input: unknown): ActionBody {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+const MAX_ACTION_BODY_BYTES = 2048;
+
+async function readActionBody(request: Request): Promise<ActionBody> {
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength !== null) {
+    if (!/^\\d+$/.test(declaredLength)) {
+      throw new HttpError('Некорректный размер запроса.', 400);
+    }
+    if (Number(declaredLength) > MAX_ACTION_BODY_BYTES) {
+      throw new HttpError('Запрос превышает допустимый размер.', 413);
+    }
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) throw new HttpError('Тело запроса отсутствует.', 400);
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_ACTION_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new HttpError('Запрос превышает допустимый размер.', 413);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
     throw new HttpError('Некорректный JSON запроса.', 400);
   }
-  const value = input as Record<string, unknown>;
-  if (typeof value.gameId !== 'string' || !UUID_PATTERN.test(value.gameId)) {
-    throw new HttpError('Некорректный идентификатор партии.', 400);
+
+  try {
+    return parseActionBody(parsed);
+  } catch (error) {
+    if (error instanceof ActionValidationError) throw new HttpError(error.message, 400);
+    throw error;
   }
-  if (value.action === 'move') {
-    if (typeof value.moveUci !== 'string' || value.moveUci.length > 5) {
-      throw new HttpError('Ход не указан или имеет неверный формат.', 400);
-    }
-    return { action: 'move', gameId: value.gameId, moveUci: value.moveUci };
-  }
-  if (value.action === 'resign' || value.action === 'claim_timeout') {
-    return { action: value.action, gameId: value.gameId };
-  }
-  throw new HttpError('Неизвестное действие.', 400);
 }
 
 function parseUci(value: string): { from: Square; to: Square; promotion?: PieceSymbol } {
@@ -167,13 +197,7 @@ export default {
       if (!userId) throw new HttpError('Требуется авторизованная сессия.', 401);
       const admin = ctx.supabaseAdmin;
 
-      let parsedBody: unknown;
-      try {
-        parsedBody = await request.json();
-      } catch {
-        throw new HttpError('Некорректный JSON запроса.', 400);
-      }
-      const body = parseActionBody(parsedBody);
+      const body = await readActionBody(request);
 
       const { data: game, error: gameError } = await admin
         .from('games')
