@@ -1,5 +1,8 @@
 import { Chess, type Square } from 'chess.js';
 import { winnerAfterTimeout } from './services/multiplayer/timeoutRules';
+import { MultiplayerService } from './services/multiplayer/MultiplayerService';
+import { isSupabaseConfigured } from './services/supabase/client';
+import type { MultiplayerGame, RematchOffer, TimeControl } from './services/multiplayer/types';
 import { CanvasChessRenderer } from './render/CanvasChessRenderer';
 import { SoundManager } from './services/audio/SoundManager';
 import { createChessScene } from './render/scene';
@@ -69,6 +72,50 @@ root.innerHTML = `
           </div>
         </div>
 
+        <section class="online-panel" id="online-panel" aria-label="Онлайн-игра">
+          <div class="online-panel-heading">
+            <div>
+              <p class="eyebrow">СЕТЕВАЯ ИГРА</p>
+              <strong>Играть онлайн</strong>
+            </div>
+            <span class="online-connection-dot" id="online-connection-dot"></span>
+          </div>
+          <p class="online-status" id="online-status" aria-live="polite">Проверяем настройки подключения…</p>
+          <p class="online-hint" id="online-hint">Для онлайн-игры нужны адрес Supabase и публичный ключ проекта.</p>
+          <label class="online-field-label" for="online-time-control">Контроль времени</label>
+          <select class="online-select" id="online-time-control">
+            <option value="3+0">3 + 0 · Блиц</option>
+            <option value="5+0" selected>5 + 0 · Быстрая</option>
+            <option value="10+0">10 + 0 · Классика</option>
+          </select>
+          <div class="online-actions">
+            <button class="online-button primary" id="online-find" type="button" disabled>Найти соперника</button>
+            <button class="online-button" id="online-create-private" type="button" disabled>Создать комнату</button>
+          </div>
+          <div class="online-join-row">
+            <input class="online-code-input" id="online-invite-code" type="text" inputmode="text"
+              autocomplete="off" maxlength="8" placeholder="Код комнаты" aria-label="Код приватной комнаты" disabled>
+            <button class="online-button compact" id="online-join-private" type="button" disabled>Войти</button>
+          </div>
+          <div class="online-room-code" id="online-room-code" hidden>
+            <span>Код комнаты: <strong id="online-room-code-value"></strong></span>
+            <button class="online-copy-button" id="online-copy-code" type="button">Копировать</button>
+          </div>
+          <div class="online-active-actions" id="online-active-actions" hidden>
+            <button class="online-button danger" id="online-cancel" type="button" hidden>Отменить ожидание</button>
+            <button class="online-button danger" id="online-resign" type="button" hidden>Сдаться</button>
+            <button class="online-button danger" id="online-claim-timeout" type="button" hidden disabled>Заявить просрочку</button>
+            <button class="online-button" id="online-rematch-request" type="button" hidden>Предложить реванш</button>
+          </div>
+          <div class="online-rematch-box" id="online-rematch-box" hidden>
+            <span id="online-rematch-text">Соперник предлагает реванш</span>
+            <div>
+              <button class="online-button compact" id="online-rematch-accept" type="button">Принять</button>
+              <button class="online-button compact" id="online-rematch-decline" type="button">Отклонить</button>
+            </div>
+          </div>
+        </section>
+
         <div class="section-title">
           <span>История ходов</span>
           <span class="muted" id="move-count">0 ходов</span>
@@ -126,11 +173,32 @@ root.innerHTML = `
 const canvas = document.querySelector<HTMLCanvasElement>('#chess-board')!;
 
 
-const game = new Chess();
+let game = new Chess();
 const renderer = new CanvasChessRenderer(canvas);
 const sounds = new SoundManager();
 const soundToggle = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
 const botToggle = document.querySelector<HTMLButtonElement>('#bot-toggle')!;
+const multiplayer = isSupabaseConfigured() ? new MultiplayerService() : null;
+const onlineStatus = document.querySelector<HTMLElement>('#online-status')!;
+const onlineHint = document.querySelector<HTMLElement>('#online-hint')!;
+const onlineConnectionDot = document.querySelector<HTMLElement>('#online-connection-dot')!;
+const onlineTimeControl = document.querySelector<HTMLSelectElement>('#online-time-control')!;
+const onlineFindButton = document.querySelector<HTMLButtonElement>('#online-find')!;
+const onlineCreatePrivateButton = document.querySelector<HTMLButtonElement>('#online-create-private')!;
+const onlineInviteCode = document.querySelector<HTMLInputElement>('#online-invite-code')!;
+const onlineJoinPrivateButton = document.querySelector<HTMLButtonElement>('#online-join-private')!;
+const onlineRoomCode = document.querySelector<HTMLElement>('#online-room-code')!;
+const onlineRoomCodeValue = document.querySelector<HTMLElement>('#online-room-code-value')!;
+const onlineCopyCodeButton = document.querySelector<HTMLButtonElement>('#online-copy-code')!;
+const onlineActiveActions = document.querySelector<HTMLElement>('#online-active-actions')!;
+const onlineCancelButton = document.querySelector<HTMLButtonElement>('#online-cancel')!;
+const onlineResignButton = document.querySelector<HTMLButtonElement>('#online-resign')!;
+const onlineClaimTimeoutButton = document.querySelector<HTMLButtonElement>('#online-claim-timeout')!;
+const onlineRematchRequestButton = document.querySelector<HTMLButtonElement>('#online-rematch-request')!;
+const onlineRematchBox = document.querySelector<HTMLElement>('#online-rematch-box')!;
+const onlineRematchText = document.querySelector<HTMLElement>('#online-rematch-text')!;
+const onlineRematchAcceptButton = document.querySelector<HTMLButtonElement>('#online-rematch-accept')!;
+const onlineRematchDeclineButton = document.querySelector<HTMLButtonElement>('#online-rematch-decline')!;
 const modeChip = document.querySelector<HTMLElement>('.mode-chip')!;
 const opponentName = document.querySelector<HTMLElement>('.opponent .player-meta strong')!;
 const opponentDescription = document.querySelector<HTMLElement>('.opponent .player-meta span')!;
@@ -149,6 +217,9 @@ const promotionLayer = document.querySelector<HTMLDivElement>('#promotion')!;
 const promotionCancel = document.querySelector<HTMLButtonElement>('#cancel-promotion')!;
 const whiteClock = document.querySelector<HTMLElement>('#white-clock')!;
 const blackClock = document.querySelector<HTMLElement>('#black-clock')!;
+const whitePlayerName = document.querySelector<HTMLElement>('.bottom-player .player-meta strong')!;
+const whitePlayerDescription = document.querySelector<HTMLElement>('.bottom-player .player-meta span')!;
+const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 
 interface ClockSnapshot {
   whiteMs: number;
@@ -162,6 +233,15 @@ let blackMs = 10 * 60_000;
 let clockStartedAt: number | null = null;
 let timedOutColor: 'w' | 'b' | null = null;
 const clockHistory: ClockSnapshot[] = [];
+
+let onlinePlayerId: string | null = null;
+let onlineGame: MultiplayerGame | null = null;
+let pendingRematch: RematchOffer | null = null;
+let onlineMode = false;
+let onlineActionPending = false;
+let gameUnsubscribe: (() => void) | null = null;
+let rematchUnsubscribe: (() => void) | null = null;
+let heartbeatTimer: number | null = null;
 
 let selected: Square | null = null;
 let orientation: 'white' | 'black' = 'white';
