@@ -162,7 +162,8 @@ function statusText(): string {
 
 function renderMoves(): void {
   const history = game.history({ verbose: true });
-  moveCount.textContent = `${Math.ceil(history.length / 2)} ${history.length === 1 ? 'полуход' : 'полуходов'}`;
+  const completedMoves = Math.ceil(history.length / 2);
+  moveCount.textContent = `${completedMoves} ${completedMoves === 1 ? 'ход' : completedMoves > 1 && completedMoves < 5 ? 'хода' : 'ходов'}`;
   moveList.replaceChildren();
   if (history.length === 0) {
     const empty = document.createElement('div');
@@ -195,14 +196,6 @@ function renderMoves(): void {
 
 function render(): void {
   const last = game.history({ verbose: true }).at(-1);
-  const checkSquare = game.isCheck()
-    ? game.board().flatMap((rank, row) => rank.map((piece, col) =>
-        piece?.type === 'k' && piece.color === game.turn()
-          ? (`${'abcdefgh'[col]}${8 - row}` as Square)
-          : null
-      )).find((square): square is Square => square !== null) ?? null
-    : null;
-
   renderer.setScene(createChessScene(game, { orientation, selected }));
   renderer.draw();
 
@@ -223,31 +216,33 @@ function render(): void {
   } else {
     delete canvas.dataset.lastMove;
   }
-  void checkSquare;
 }
 
 function finishAnimation(from: Square, to: Square): void {
+  if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+  renderer.cancelAnimation();
   if (prefersReducedMotion) {
     renderer.draw();
     return;
   }
+
+  let active = true;
   renderer.animate(from, to, 180, () => {
+    active = false;
+    if (animationFrame !== null) cancelAnimationFrame(animationFrame);
     animationFrame = null;
     renderer.draw();
   });
+
   lastFrameTime = 0;
   const frame = (timestamp: number): void => {
-    if (animationFrame === null && lastFrameTime === 0) {
-      // The completion callback owns the single active tween.
-    }
+    if (!active) return;
     const delta = lastFrameTime === 0 ? 0 : (timestamp - lastFrameTime) / 1000;
     lastFrameTime = timestamp;
     renderer.tick(delta);
     renderer.draw();
-    animationFrame = requestAnimationFrame(frame);
-    // The animation callback clears the active marker when the tween ends.
+    if (active) animationFrame = requestAnimationFrame(frame);
   };
-  if (animationFrame !== null) cancelAnimationFrame(animationFrame);
   animationFrame = requestAnimationFrame(frame);
 }
 
@@ -376,6 +371,7 @@ document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', (
   renderer.clearDrag();
   if (animationFrame !== null) cancelAnimationFrame(animationFrame);
   animationFrame = null;
+  renderer.cancelAnimation();
   render();
 });
 
