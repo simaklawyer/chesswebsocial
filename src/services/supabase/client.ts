@@ -2,7 +2,31 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export interface SupabasePublicConfig {
   url: string;
-  anonKey: string;
+  publishableKey: string;
+}
+
+/**
+ * A browser key is deliberately public, but a secret/service-role key is never
+ * acceptable here. Legacy anon JWTs and modern sb_publishable_ keys are supported.
+ */
+export function isPublicSupabaseKey(key: string): boolean {
+  const value = key.trim();
+  if (!value || value.startsWith('sb_secret_')) return false;
+  if (value.startsWith('sb_publishable_')) return true;
+
+  const segments = value.split('.');
+  if (segments.length === 3 && segments[1]) {
+    try {
+      const base64 = segments[1].replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
+      const claims = JSON.parse(decoded) as { role?: unknown };
+      if (typeof claims.role === 'string') return claims.role === 'anon';
+    } catch {
+      // A non-JWT legacy public key can still be passed through to Supabase.
+    }
+  }
+
+  return true;
 }
 
 /** Validate public browser configuration without throwing during local-only development. */
@@ -12,8 +36,8 @@ export function resolveSupabasePublicConfig(
 ): SupabasePublicConfig | null {
   if (typeof urlValue !== 'string' || typeof keyValue !== 'string') return null;
   const url = urlValue.trim();
-  const anonKey = keyValue.trim();
-  if (!url || !anonKey) return null;
+  const publishableKey = keyValue.trim();
+  if (!url || !isPublicSupabaseKey(publishableKey)) return null;
 
   try {
     const parsed = new URL(url);
@@ -29,16 +53,16 @@ export function resolveSupabasePublicConfig(
     return null;
   }
 
-  return { url: url.replace(/\/$/, ''), anonKey };
+  return { url: url.replace(/\/$/, ''), publishableKey };
 }
 
 const config = resolveSupabasePublicConfig(
   import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY,
 );
 
 let client: SupabaseClient | null = config
-  ? createClient(config.url, config.anonKey, {
+  ? createClient(config.url, config.publishableKey, {
       auth: {
         autoRefreshToken: true,
         persistSession: true,
@@ -54,7 +78,7 @@ let client: SupabaseClient | null = config
 
 export class SupabaseNotConfiguredError extends Error {
   constructor() {
-    super('Онлайн-режим не настроен: добавьте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в переменные окружения сборки.');
+    super('Онлайн-режим не настроен: добавьте VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY в переменные окружения сборки.');
     this.name = 'SupabaseNotConfiguredError';
   }
 }
