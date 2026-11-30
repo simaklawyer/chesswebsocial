@@ -2,6 +2,7 @@ import { withSupabase } from 'npm:@supabase/server@1';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { Chess, type PieceSymbol, type Square } from 'npm:chess.js@1.4.0';
 import { winnerAfterTimeout as getTimeoutWinner } from '../../../src/services/multiplayer/timeoutRules.ts';
+import { calculateElapsedClock, nextCommittedPlyCount } from '../../../src/services/multiplayer/serverClock.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -76,16 +77,6 @@ function parseUci(value: string): { from: Square; to: Square; promotion?: PieceS
     to: match[2] as Square,
     ...(match[3] ? { promotion: match[3] as PieceSymbol } : {}),
   };
-}
-
-function elapsedClock(game: GameRow, nowMs: number) {
-  const updatedAt = Date.parse(game.updated_at);
-  if (!Number.isFinite(updatedAt)) throw new HttpError('У партии некорректная серверная отметка времени.', 500);
-  const elapsedMs = Math.max(0, nowMs - updatedAt);
-  const activeColor: 'white' | 'black' = game.fen.split(' ')[1] === 'w' ? 'white' : 'black';
-  const activeRemainingMs = activeColor === 'white' ? game.white_time_ms : game.black_time_ms;
-  const remainingMs = Math.max(0, activeRemainingMs - elapsedMs);
-  return { activeColor, remainingMs, expired: elapsedMs >= activeRemainingMs };
 }
 
 function opposite(color: 'white' | 'black'): 'white' | 'black' {
@@ -205,7 +196,7 @@ export default {
       const now = Date.parse(String(databaseTime));
       if (!Number.isFinite(now)) throw new HttpError('Сервер вернул некорректное время.', 500);
 
-      const clock = elapsedClock(row, now);
+      const clock = calculateElapsedClock(row, now);
       let whiteTimeMs = row.white_time_ms;
       let blackTimeMs = row.black_time_ms;
       if (clock.activeColor === 'white') whiteTimeMs = clock.remainingMs;
@@ -215,7 +206,7 @@ export default {
         if (!clock.expired) throw new HttpError('Серверное время ещё не истекло.', 409);
         const finished = await commit(admin, row, {
           fen: row.fen, pgn: row.pgn, lastMove: row.last_move,
-          whiteTimeMs, blackTimeMs, plyCount: row.ply_count, status: 'finished',
+          whiteTimeMs, blackTimeMs, plyCount: nextCommittedPlyCount(row.ply_count, false), status: 'finished',
           winner: timeoutWinnerForPosition(row, clock.activeColor),
         });
         return json({ game: finished });
@@ -261,7 +252,7 @@ export default {
       const winner = isFinished ? (chess.isCheckmate() ? playerColor : 'draw') : null;
       const updated = await commit(admin, row, {
         fen: chess.fen(), pgn: chess.pgn(), lastMove: canonicalUci,
-        whiteTimeMs, blackTimeMs, plyCount: row.ply_count + 1, status: isFinished ? 'finished' : 'playing', winner,
+        whiteTimeMs, blackTimeMs, plyCount: nextCommittedPlyCount(row.ply_count, true), status: isFinished ? 'finished' : 'playing', winner,
       });
 
       return json({ game: updated });
