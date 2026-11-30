@@ -105,3 +105,27 @@ Root зависимости обновлены: Vite `^6.4.0`, Vitest `^5.1.2`. 
 - Stockfish binary не включён; решение по GPL-3.0 остаётся открытым.
 - Yandex/VK SDK adapters и proof verification на сервере не реализованы.
 - Canvas screen ещё требует browser/E2E тестов на реальном mobile viewport, touch, devicePixelRatio и orientation.
+
+
+## 7. Локальный бот из shahmaty перенесён в Worker
+
+Ветка дополнена тренировочным AI:
+- `src/features/bot/chessAi.ts` — адаптированный negamax/minimax до глубины 4, alpha-beta pruning, оценка материала и позиционных факторов, небольшая дебютная книга.
+- `src/features/bot/bot.worker.ts` — отдельный Vite Worker. Поиск не блокирует UI.
+- `tests/features/chessAi.test.ts` — легальность ответа, стартовая дебютная линия, терминальная позиция, некорректный FEN и граничный бюджет поиска.
+- Экран получил переключатель «Играть с ботом». Игрок играет белыми, бот — чёрными.
+- Ответ Worker принимается только при совпадении request ID и FEN текущей позиции; после undo/new game/flag fall старый ответ игнорируется.
+- В режиме бота undo откатывает полную пару ходов, если бот уже ответил.
+
+Бот помечен как **базовый тренировочный**, не имеет доступа к рейтингу и не является заменой Stockfish. Stockfish binary/WASM не включён по лицензионной причине.
+
+### Последняя проверка после переноса бота
+
+CI run #31, commit `2fdebeeaf64cb9332654a6a0b8dd1a75e1237440`:
+- typecheck — success;
+- **81 tests / 13 test files — passed**;
+- production build — success;
+- Deno check `game-action` — success;
+- `npm audit` — 0 vulnerabilities.
+
+Новый код всё ещё ожидает браузерные E2E-проверки. CI не запускает полноценный браузер и не доказывает удобство drag/touch на физическом телефоне.
