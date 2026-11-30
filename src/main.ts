@@ -577,14 +577,17 @@ function formatClock(milliseconds: number): string {
 
 function syncClock(): boolean {
   if (clockStartedAt === null || timedOutColor !== null || game.isGameOver()) return false;
+  if (onlineMode && onlineGame?.status !== 'playing') return false;
+
   const now = Date.now();
   const elapsed = Math.max(0, now - clockStartedAt);
   clockStartedAt = now;
   if (game.turn() === 'w') {
     whiteMs = Math.max(0, whiteMs - elapsed);
     if (whiteMs === 0) {
-      timedOutColor = 'w';
       clockStartedAt = null;
+      if (onlineMode) return true;
+      timedOutColor = 'w';
       botThinking = false;
       botRequestId++;
       return true;
@@ -592,8 +595,9 @@ function syncClock(): boolean {
   } else {
     blackMs = Math.max(0, blackMs - elapsed);
     if (blackMs === 0) {
-      timedOutColor = 'b';
       clockStartedAt = null;
+      if (onlineMode) return true;
+      timedOutColor = 'b';
       botThinking = false;
       botRequestId++;
       return true;
@@ -623,6 +627,25 @@ function timeoutText(): string {
 }
 
 function statusText(): string {
+  if (onlineMode && onlineGame) {
+    if (onlineActionPending) return 'Отправляем действие на сервер…';
+    if (onlineGame.status === 'waiting') {
+      return onlineGame.room_type === 'private' ? 'Ожидание подключения соперника' : 'Поиск соперника…';
+    }
+    if (onlineGame.status === 'finished') {
+      if (onlineGame.winner === 'draw') return 'Партия завершена — ничья';
+      if (onlineGame.winner === 'white') return 'Партия завершена — победили белые';
+      if (onlineGame.winner === 'black') return 'Партия завершена — победили чёрные';
+      return 'Партия завершена';
+    }
+    const currentClock = game.turn() === 'w' ? whiteMs : blackMs;
+    if (currentClock <= 0) return 'Время истекло — подтвердите просрочку на сервере';
+    if (game.isCheck()) {
+      const player = game.turn() === 'w' ? 'белых' : 'чёрных';
+      return `Шах — ход ${player}${canCurrentPlayerMove() ? ' (ваш ход)' : ' (ход соперника)'}`;
+    }
+    return canCurrentPlayerMove() ? 'Ваш ход' : 'Ход соперника';
+  }
   if (timedOutColor !== null) return timeoutText();
   if (botThinking) return 'Компьютер думает…';
   if (game.isCheckmate()) return `Мат — ${game.turn() === 'w' ? 'чёрные' : 'белые'} победили`;
@@ -676,14 +699,17 @@ function render(): void {
   status.textContent = statusText();
   turnIcon.textContent = game.isCheckmate() || game.isCheck() ? '♛' : game.turn() === 'w' ? '♙' : '♟';
   turnIcon.classList.toggle('black-turn', game.turn() === 'b');
-  undoButton.disabled = game.history().length === 0;
-  botToggle.disabled = game.history().length > 0 || botThinking;
+  undoButton.disabled = onlineMode || game.history().length === 0;
+  botToggle.disabled = onlineMode || game.history().length > 0 || botThinking;
   botToggle.setAttribute('aria-pressed', String(botMode));
   botToggle.innerHTML = `<span class="action-icon">♞</span> ${botMode ? 'Режим: с ботом' : 'Играть с ботом'}`;
-  opponentName.textContent = botMode ? 'Компьютер' : 'Чёрные';
-  opponentDescription.textContent = botMode ? 'Базовый тренировочный уровень' : 'Игрок 2';
-  modeChip.innerHTML = `<i></i> ${botMode ? 'ИГРА С БОТОМ' : 'ЛОКАЛЬНАЯ ИГРА'}`;
+  if (!onlineMode) {
+    opponentName.textContent = botMode ? 'Компьютер' : 'Чёрные';
+    opponentDescription.textContent = botMode ? 'Базовый тренировочный уровень' : 'Игрок 2';
+  }
+  modeChip.innerHTML = `<i></i> ${onlineMode ? 'ОНЛАЙН-ПАРТИЯ' : botMode ? 'ИГРА С БОТОМ' : 'ЛОКАЛЬНАЯ ИГРА'}`;
   refreshClockUi();
+  updateOnlineControls();
   renderMoves();
 
   canvas.setAttribute(
@@ -726,6 +752,11 @@ function commitMove(
   promotion?: 'q' | 'r' | 'b' | 'n',
   fromBot = false,
 ): boolean {
+  if (onlineMode) {
+    if (fromBot || !canCurrentPlayerMove()) return false;
+    void submitOnlineMove(from, to, promotion);
+    return true;
+  }
   if (timedOutColor !== null || game.isGameOver()) return false;
   if (botMode && game.turn() === 'b' && !botThinking && !fromBot) return false;
   if (fromBot && (!botMode || game.turn() !== 'b')) return false;
@@ -762,7 +793,7 @@ function commitMove(
 }
 
 function attemptMove(from: Square, to: Square): void {
-  if (timedOutColor !== null || game.isGameOver() || botThinking) return;
+  if (!canCurrentPlayerMove()) return;
   if (botMode && game.turn() === 'b') return;
   const choices = game.moves({ square: from, verbose: true }).filter((move) => move.to === to);
   if (choices.length === 0) {
@@ -786,7 +817,7 @@ function attemptMove(from: Square, to: Square): void {
 }
 
 function selectSquare(square: Square): void {
-  if (game.isGameOver() || timedOutColor !== null || pendingPromotion || botThinking) return;
+  if (!canCurrentPlayerMove()) return;
   if (botMode && game.turn() === 'b') return;
   if (selected) {
     if (selected === square) {
@@ -804,7 +835,7 @@ function selectSquare(square: Square): void {
 
 canvas.addEventListener('pointerdown', (event: PointerEvent) => {
   void sounds.unlock();
-  if (pendingPromotion || game.isGameOver() || timedOutColor !== null || botThinking || (botMode && game.turn() === 'b')) return;
+  if (!canCurrentPlayerMove()) return;
   const squareText = renderer.clientToSquare(event.clientX, event.clientY);
   if (!squareText) return;
   const square = squareText as Square;
