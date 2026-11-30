@@ -27,6 +27,10 @@ assert.match(edge, /nextCommittedPlyCount\(row\.ply_count, true\)/, 'only a vali
 assert.match(edge, /nextCommittedPlyCount\(row\.ply_count, false\)/, 'terminal actions preserve the count');
 assert.match(clock, /Number\.isSafeInteger\(current\)/, 'ply counter input is validated');
 assert.match(config, /\[functions\.game-action\][\s\S]*verify_jwt = true/, 'Edge Function JWT verification is enabled');
+assert.match(edge, /MAX_ACTION_BODY_BYTES = 2048/, 'Edge Function has a bounded action body size');
+assert.match(edge, /reader\.read\(\)/, 'request body is read incrementally with a size cap');
+assert.match(actionValidation, /export function parseActionBody/, 'action payload validation is shared and testable');
+assert.match(actionValidation, /UUID_PATTERN/, 'game IDs are validated before database access');
 
 const baseMigrations = [
   '20261129000000_chess_online.sql',
