@@ -1,4 +1,3 @@
-/// <reference lib="webworker" />
 import { chooseMove } from './chessAi';
 
 interface BotRequest {
@@ -14,9 +13,12 @@ interface BotResponse {
   error?: string;
 }
 
-const workerScope = self as DedicatedWorkerGlobalScope;
+const workerScope = self as unknown as {
+  addEventListener(type: 'message', listener: (event: MessageEvent<BotRequest>) => void): void;
+  postMessage(message: BotResponse): void;
+};
 
-workerScope.addEventListener('message', (event: MessageEvent<BotRequest>) => {
+workerScope.addEventListener('message', (event) => {
   const request = event.data;
   if (!request || !Number.isSafeInteger(request.id) || typeof request.fen !== 'string') return;
 
