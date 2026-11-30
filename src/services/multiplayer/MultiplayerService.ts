@@ -40,10 +40,23 @@ export class MultiplayerService {
     this.identityPromise = pending;
     try {
       return await pending;
-    } catch (error) {
-      this.identityPromise = null;
-      throw error;
+    } finally {
+      if (this.identityPromise === pending) this.identityPromise = null;
     }
+  }
+
+  onAuthStateChange(callback: (event: string, playerId: string | null) => void): () => void {
+    const { data } = this.client.auth.onAuthStateChange((event, session) => {
+      callback(event, session?.user.id ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }
+
+  async signOut(): Promise<void> {
+    const { error } = await this.client.auth.signOut();
+    if (error) throw new Error(`Не удалось завершить сеанс: ${error.message}`);
+    this.identityPromise = null;
+    this.unsubscribeAll();
   }
 
   async recoverMyActiveGame(): Promise<MultiplayerGame | null> {
