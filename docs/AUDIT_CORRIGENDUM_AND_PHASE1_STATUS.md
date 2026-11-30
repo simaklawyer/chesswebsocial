@@ -202,3 +202,17 @@ CI run #48, commit `19bab0b49b59d4e6552978c05d643e8e480bf4dc`:
 - Deno check — success.
 
 Static verification does not execute PostgreSQL. SQL runtime and the seven base migrations remain the deployment blocker.
+
+
+## 12. CI повторно пройден после обновления README и verifier
+
+CI run #51, commit `300dd89965923524ac8a5e9db26b17cb2005aecb`:
+- `npm ci` — success;
+- `npm run verify:server-contract` — success (9 SQL invariants; deployment readiness remains explicitly BLOCKED because base migrations are absent);
+- `npm audit` — 0 vulnerabilities;
+- TypeScript — success;
+- **88 tests / 14 test files — passed**;
+- production build — success;
+- Deno check — success.
+
+README now explicitly warns not to run `supabase db push` or deploy `game-action` before the seven source migrations are ported and staging acceptance is complete.
