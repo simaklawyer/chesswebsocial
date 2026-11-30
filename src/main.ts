@@ -243,6 +243,317 @@ let gameUnsubscribe: (() => void) | null = null;
 let rematchUnsubscribe: (() => void) | null = null;
 let heartbeatTimer: number | null = null;
 
+function setOnlineNotice(message: string, detail?: string): void {
+  onlineStatus.textContent = message;
+  if (detail !== undefined) onlineHint.textContent = detail;
+  onlineConnectionDot.classList.toggle('connected', Boolean(multiplayer && onlinePlayerId));
+}
+
+function stopHeartbeat(): void {
+  if (heartbeatTimer !== null) {
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+function updateOnlineControls(): void {
+  const ready = Boolean(multiplayer && onlinePlayerId);
+  const waiting = onlineGame?.status === 'waiting';
+  const playing = onlineGame?.status === 'playing';
+  const finished = onlineGame?.status === 'finished';
+  const active = waiting || playing;
+  const currentClock = game.turn() === 'w' ? whiteMs : blackMs;
+  const hasPrivateCode = waiting && onlineGame?.room_type === 'private' && Boolean(onlineGame.invite_code);
+
+  onlineFindButton.disabled = !ready || onlineActionPending || Boolean(active);
+  onlineCreatePrivateButton.disabled = !ready || onlineActionPending || Boolean(active);
+  onlineTimeControl.disabled = !ready || onlineActionPending || Boolean(active);
+  onlineInviteCode.disabled = !ready || onlineActionPending || Boolean(active);
+  onlineJoinPrivateButton.disabled = !ready || onlineActionPending || Boolean(active) || onlineInviteCode.value.trim().length !== 8;
+
+  onlineActiveActions.hidden = !active && !finished;
+  onlineCancelButton.hidden = !waiting;
+  onlineCancelButton.disabled = onlineActionPending;
+  onlineResignButton.hidden = !playing;
+  onlineResignButton.disabled = onlineActionPending;
+  onlineClaimTimeoutButton.hidden = !playing;
+  onlineClaimTimeoutButton.disabled = onlineActionPending || currentClock > 0;
+  onlineRematchRequestButton.hidden = !finished;
+  onlineRematchRequestButton.disabled = !ready || onlineActionPending;
+
+  onlineRoomCode.hidden = !hasPrivateCode;
+  onlineRoomCodeValue.textContent = hasPrivateCode ? onlineGame?.invite_code ?? '' : '';
+  onlineRematchBox.hidden = !pendingRematch || pendingRematch.status !== 'pending';
+  onlineRematchAcceptButton.disabled = !ready || onlineActionPending;
+  onlineRematchDeclineButton.disabled = !ready || onlineActionPending;
+
+  onlineFindButton.hidden = Boolean(active);
+  onlineCreatePrivateButton.hidden = Boolean(active);
+  onlineInviteCode.parentElement?.classList.toggle('online-inactive', Boolean(active));
+  resetButton.innerHTML = onlineMode
+    ? '<span class="action-icon">↩</span> Выйти в локальный режим'
+    : '<span class="action-icon">＋</span> Новая партия';
+}
+
+function canCurrentPlayerMove(): boolean {
+  if (timedOutColor !== null || game.isGameOver() || botThinking || pendingPromotion) return false;
+  if (onlineActionPending) return false;
+  if (!onlineMode) return !botMode || game.turn() !== 'b';
+  if (!onlineGame || onlineGame.status !== 'playing' || !onlinePlayerId) return false;
+  const sideToMoveId = game.turn() === 'w'
+    ? onlineGame.white_player_id
+    : onlineGame.black_player_id;
+  return sideToMoveId === onlinePlayerId;
+}
+
+function stopOnlineGameSubscription(): void {
+  gameUnsubscribe?.();
+  gameUnsubscribe = null;
+  stopHeartbeat();
+}
+
+function applyOnlineGame(state: MultiplayerGame, fromRealtime = false): void {
+  if (!multiplayer || !onlinePlayerId) return;
+  if (fromRealtime && onlineGame?.id === state.id) {
+    if (state.version < onlineGame.version) return;
+    if (
+      state.version === onlineGame.version &&
+      Date.parse(state.updated_at) <= Date.parse(onlineGame.updated_at)
+    ) return;
+  }
+
+  const previousId = onlineGame?.id ?? null;
+  if (previousId !== state.id) stopOnlineGameSubscription();
+
+  onlineGame = state;
+  onlineMode = true;
+  botMode = false;
+  botThinking = false;
+  botRequestId++;
+  selected = null;
+  pendingPromotion = null;
+  promotionLayer.hidden = true;
+  timedOutColor = null;
+  clockHistory.length = 0;
+
+  const restored = new Chess();
+  let restoredPgn = false;
+  if (state.pgn?.trim()) {
+    try {
+      restored.loadPgn(state.pgn);
+      restoredPgn = restored.fen() === state.fen;
+    } catch {
+      restoredPgn = false;
+    }
+  }
+  if (!restoredPgn) restored.load(state.fen);
+  game = restored;
+
+  whiteMs = Math.max(0, Number(state.white_time_ms ?? state.white_time_left * 1000));
+  blackMs = Math.max(0, Number(state.black_time_ms ?? state.black_time_left * 1000));
+  clockStartedAt = state.status === 'playing' ? Date.now() : null;
+
+  const isWhite = state.white_player_id === onlinePlayerId;
+  orientation = isWhite ? 'white' : 'black';
+  whitePlayerName.textContent = isWhite ? 'Вы · белые' : 'Соперник · белые';
+  whitePlayerDescription.textContent = 'Онлайн-партия';
+  opponentName.textContent = state.black_player_id
+    ? (isWhite ? 'Соперник · чёрные' : 'Вы · чёрные')
+    : 'Ожидание соперника';
+  opponentDescription.textContent = state.black_player_id ? 'Онлайн-партия' : 'Комната создана';
+
+  if (previousId !== state.id) {
+    gameUnsubscribe = multiplayer.subscribeToGame(
+      state.id,
+      (incoming) => applyOnlineGame(incoming, true),
+      (channelStatus) => {
+        if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT') {
+          setOnlineNotice('Связь с комнатой восстанавливается', 'Доска остаётся доступной для просмотра; состояние синхронизируется с сервером.');
+        } else if (channelStatus === 'SUBSCRIBED') {
+          setOnlineNotice('Подключено к игровой комнате', 'Обновления партии поступают через Supabase Realtime.');
+        }
+      },
+    );
+  }
+
+  if (state.status === 'waiting') {
+    setOnlineNotice(
+      state.room_type === 'private' ? 'Приватная комната создана' : 'Ищем соперника…',
+      state.invite_code
+        ? 'Отправьте сопернику код комнаты. Партия начнётся после его подключения.'
+        : 'Ожидаем второго игрока. Не закрывайте страницу, пока идёт поиск.',
+    );
+    stopHeartbeat();
+    heartbeatTimer = window.setInterval(async () => {
+      if (!onlineGame || onlineGame.status !== 'waiting' || !multiplayer) return;
+      try {
+        const refreshed = await multiplayer.heartbeatWaitingGame();
+        if (refreshed) applyOnlineGame(refreshed, true);
+        else {
+          stopHeartbeat();
+          setOnlineNotice('Ожидание завершено', 'Комната больше не находится в очереди. Создайте новый поиск или войдите по коду.');
+        }
+      } catch (error) {
+        setOnlineNotice('Не удалось продлить ожидание', error instanceof Error ? error.message : 'Проверьте соединение.');
+      }
+    }, 45_000);
+  } else {
+    stopHeartbeat();
+    if (state.status === 'playing') {
+      setOnlineNotice('Партия идёт', 'Ход и время проверяются сервером. При потере связи состояние восстановится из базы.');
+    } else {
+      const result = state.winner === 'draw'
+        ? 'Ничья'
+        : state.winner === 'white'
+          ? 'Победили белые'
+          : state.winner === 'black'
+            ? 'Победили чёрные'
+            : 'Партия завершена';
+      setOnlineNotice(result, 'Можно предложить сопернику реванш или вернуться к локальной игре.');
+    }
+  }
+
+  updateOnlineControls();
+  render();
+}
+
+async function ensureOnlineIdentity(): Promise<string> {
+  if (!multiplayer) throw new Error('Онлайн-режим не настроен. Добавьте публичные ключи Supabase в переменные окружения.');
+  if (onlinePlayerId) return onlinePlayerId;
+
+  onlinePlayerId = await multiplayer.ensurePlayerIdentity();
+  rematchUnsubscribe = multiplayer.subscribeToRematches(onlinePlayerId, (offer) => {
+    if (offer.to_player_id === onlinePlayerId && offer.status === 'pending') {
+      pendingRematch = offer;
+      onlineRematchText.textContent = 'Соперник предлагает реванш';
+      updateOnlineControls();
+      setOnlineNotice('Получено предложение реванша', 'Примите предложение, чтобы начать новую партию.');
+      return;
+    }
+
+    if (
+      offer.from_player_id === onlinePlayerId &&
+      offer.status === 'accepted' &&
+      offer.new_game_id
+    ) {
+      void multiplayer.getGame(offer.new_game_id)
+        .then((nextGame) => applyOnlineGame(nextGame))
+        .catch((error: unknown) => setOnlineNotice('Не удалось открыть реванш', error instanceof Error ? error.message : 'Ошибка загрузки партии.'));
+    } else if (offer.from_player_id === onlinePlayerId && offer.status === 'declined') {
+      setOnlineNotice('Соперник отказался от реванша');
+    }
+  });
+  updateOnlineControls();
+  return onlinePlayerId;
+}
+
+async function initializeOnline(): Promise<void> {
+  if (!multiplayer) {
+    setOnlineNotice('Онлайн не настроен', 'Укажите VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY, затем включите Anonymous Auth в настройках Supabase.');
+    updateOnlineControls();
+    return;
+  }
+
+  setOnlineNotice('Подключаемся к Supabase…', 'Проверяем анонимную сессию и восстанавливаем незавершённую партию.');
+  try {
+    await ensureOnlineIdentity();
+    const [activeGame, incomingOffer] = await Promise.all([
+      multiplayer.recoverMyActiveGame(),
+      multiplayer.getMyPendingRematch(),
+    ]);
+    if (incomingOffer) pendingRematch = incomingOffer;
+    if (activeGame) {
+      applyOnlineGame(activeGame);
+      if (incomingOffer) {
+        onlineRematchText.textContent = 'Соперник предлагает реванш';
+        updateOnlineControls();
+      }
+    } else {
+      setOnlineNotice('Подключено к Supabase', 'Вы можете искать соперника, создать приватную комнату или войти по коду.');
+      updateOnlineControls();
+    }
+  } catch (error) {
+    setOnlineNotice(
+      'Не удалось подключиться',
+      error instanceof Error
+        ? error.message
+        : 'Проверьте URL, публичный ключ проекта и доступность Anonymous Auth в Supabase.',
+    );
+    updateOnlineControls();
+  }
+}
+
+async function submitOnlineMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): Promise<void> {
+  if (!multiplayer || !onlineGame || !canCurrentPlayerMove()) return;
+  const candidate = new Chess();
+  candidate.load(game.fen());
+  let candidateMove;
+  try {
+    candidateMove = candidate.move({ from, to, ...(promotion ? { promotion } : {}) });
+  } catch {
+    return;
+  }
+  if (!candidateMove) return;
+  const moveUci = `${candidateMove.from}${candidateMove.to}${candidateMove.promotion ?? ''}`;
+
+  onlineActionPending = true;
+  updateOnlineControls();
+  status.textContent = 'Отправляем ход на сервер…';
+  try {
+    const updated = await multiplayer.sendMove(onlineGame.id, moveUci);
+    sounds.play(candidateMove.captured ? 'capture' : 'move');
+    applyOnlineGame(updated);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Сервер отклонил ход.';
+    setOnlineNotice('Ход не принят', message);
+    if (/STALE_GAME_STATE|POSITION_CHANGED|NOT_YOUR_TURN|GAME_NOT_FOUND/i.test(message)) {
+      try {
+        applyOnlineGame(await multiplayer.getGame(onlineGame.id));
+      } catch {
+        // Keep the last confirmed board if recovery is temporarily unavailable.
+      }
+    }
+  } finally {
+    onlineActionPending = false;
+    updateOnlineControls();
+    render();
+  }
+}
+
+function leaveOnlineMode(): void {
+  stopOnlineGameSubscription();
+  onlineGame = null;
+  pendingRematch = null;
+  onlineMode = false;
+  onlineActionPending = false;
+  game = new Chess();
+  botMode = false;
+  botThinking = false;
+  botRequestId++;
+  whiteMs = 10 * 60_000;
+  blackMs = 10 * 60_000;
+  clockStartedAt = null;
+  timedOutColor = null;
+  clockHistory.length = 0;
+  selected = null;
+  pendingPromotion = null;
+  promotionLayer.hidden = true;
+  whitePlayerName.textContent = 'Белые';
+  whitePlayerDescription.textContent = 'Игрок 1 · локальная партия';
+  opponentName.textContent = 'Чёрные';
+  opponentDescription.textContent = 'Игрок 2';
+  renderer.clearDrag();
+  if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+  animationFrame = null;
+  renderer.cancelAnimation();
+  setOnlineNotice(
+    onlinePlayerId ? 'Подключено к Supabase' : 'Онлайн не настроен',
+    'Сетевая партия сохранена на сервере. Её можно восстановить при следующем подключении.',
+  );
+  updateOnlineControls();
+  render();
+}
+
 let selected: Square | null = null;
 let orientation: 'white' | 'black' = 'white';
 let pendingPromotion: { from: Square; to: Square } | null = null;
