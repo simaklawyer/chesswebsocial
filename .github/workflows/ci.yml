@@ -61,3 +61,25 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chesswebsocial_test
         run: bash scripts/verify-postgres-migrations.sh
+
+  prepare-supabase-sdk-lockfile:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve the official Supabase browser SDK and lockfile
+        run: npm install --package-lock-only --ignore-scripts --save-exact @supabase/supabase-js@2.120.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supabase-sdk-lockfile-candidate
+          path: |
+            package.json
+            package-lock.json
+          if-no-files-found: error
+          retention-days: 2
