@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import "./style.css";
 
 const root = document.querySelector<HTMLDivElement>("#app");
@@ -12,13 +12,13 @@ const status = document.querySelector<HTMLSpanElement>("#status")!;
 const lastMove = document.querySelector<HTMLParagraphElement>("#last-move")!;
 const files = "abcdefgh";
 const glyphs: Record<string, string> = { wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙", bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟" };
-let selected: string | null = null;
-let targets = new Set<string>();
+let selected: Square | null = null;
+let targets = new Set<Square>();
 
 function render(): void {
   board.replaceChildren();
   game.board().forEach((rank, row) => rank.forEach((piece, col) => {
-    const square = files[col] + String(8 - row);
+    const square = (files[col] + String(8 - row)) as Square;
     const cell = document.createElement("button");
     cell.type = "button";
     cell.className = "square " + ((row + col) % 2 === 0 ? "light" : "dark");
@@ -37,7 +37,7 @@ function render(): void {
   status.textContent = game.isCheckmate() ? "Мат" : game.isDraw() ? "Ничья" : game.isCheck() ? "Шах" : game.turn() === "w" ? "Ход белых" : "Ход чёрных";
 }
 
-function onSquare(square: string): void {
+function onSquare(square: Square): void {
   if (selected) {
     try {
       const move = game.move({ from: selected, to: square, promotion: "q" });
