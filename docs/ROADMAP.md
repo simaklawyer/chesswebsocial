@@ -19,10 +19,11 @@ A checkbox is marked complete only where the current branch contains implementat
 - [x] Server-authoritative game-action Edge Function draft with legal-move, server-clock and CAS checks.
 - [x] Ordered Supabase schema migrations for matchmaking, profiles, private rooms, time controls, rematches and ranked-integrity controls.
 - [x] CI migration replay on a fresh PostgreSQL 16 database, plus RPC runtime smoke coverage for matchmaking, private rooms, heartbeat, CAS, rematch and ELO eligibility.
-- [x] Static SQL contract checks covering source migrations and runtime smoke scenarios.
+- [x] PostgreSQL parallel-session race tests: matchmaking produces one paired game and competing same-version CAS commits yield one accepted update.
+- [x] Static SQL contract checks covering source migrations and sequential/concurrent runtime smoke scenarios.
 - [ ] Supabase Auth client integration and persistent anonymous sessions.
 - [ ] Connect Canvas gameplay UI to matchmaking, private rooms, RPC actions and Realtime updates.
-- [ ] Reconnect/recovery and two-client acceptance against a real Supabase staging project.
+- [ ] Reconnect/recovery and two-browser-client acceptance against a real Supabase staging project.
 - [ ] Ratings, history UI, rate limits and abuse monitoring.
 
 ## Phase 3 — platform adapters
@@ -33,9 +34,9 @@ A checkbox is marked complete only where the current branch contains implementat
 - [ ] Test lifecycle events, ads, purchases, leaderboards, and invitations.
 
 ## Phase 4 — release readiness
-- [x] Automated typecheck, unit tests, production builds, dependency audit and PostgreSQL migration/runtime checks.
+- [x] Automated typecheck, unit tests, production builds, dependency audit and PostgreSQL migration/runtime/concurrency checks.
 - [ ] Mobile performance and cross-browser testing.
 - [ ] Privacy, moderation, monetization, and platform compliance review.
 - [ ] Staged rollout and production monitoring.
 
-A phase is complete only with implementation and test evidence. PostgreSQL CI does not count as a real Supabase staging deployment.
+A phase is complete only with implementation and test evidence. PostgreSQL CI does not count as a real Supabase staging deployment or two-browser-client acceptance.
