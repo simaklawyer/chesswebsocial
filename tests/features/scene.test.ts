@@ -28,9 +28,9 @@ describe('Chess scene mapping', () => {
     game.move('e4');
     game.move('d5');
     game.move('exd5');
-    const scene = createChessScene(game, { selected: 'd5' });
+    const scene = createChessScene(game, { selected: 'd8' });
     expect(scene.lastMove).toEqual({ from: 'e4', to: 'd5' });
-    expect(scene.legal.some((item) => item.capture)).toBe(true);
+    expect(scene.legal.some((item) => item.square === 'd5' && item.capture)).toBe(true);
   });
 
   it('finds the side-to-move king square when in check', () => {
