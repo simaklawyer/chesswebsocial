@@ -12,6 +12,7 @@ const edge = read('../supabase/functions/game-action/index.ts');
 const clock = read('../src/services/multiplayer/serverClock.ts');
 const config = read('../supabase/config.toml');
 const actionValidation = read('../src/services/multiplayer/actionValidation.ts');
+const runtimeSmoke = read('../scripts/smoke-postgres-multiplayer.sql');
 
 const baseMigrations = [
   '20261129000000_chess_online.sql',
@@ -105,6 +106,23 @@ for (const fragment of rankedContracts) {
   includes(migration, fragment, `ranked-integrity migration: missing SQL contract: ${fragment}`);
 }
 
+const runtimeContracts = [
+  "public.find_or_create_game('5+0')",
+  'public.heartbeat_my_waiting_game()',
+  'public.cancel_public_search(v_queue.id)',
+  "public.create_private_game('3+0')",
+  'public.join_private_game(v_private.invite_code)',
+  'public.commit_game_state(',
+  'public.request_rematch(v_match.id)',
+  'public.get_my_pending_rematch()',
+  'public.respond_rematch(v_offer.id, true)',
+  'public.game_rating_awards',
+  'ply_count = 3',
+];
+for (const fragment of runtimeContracts) {
+  includes(runtimeSmoke, fragment, `PostgreSQL runtime smoke test is missing: ${fragment}`);
+}
+
 includes(edge, 'p_ply_count: values.plyCount', 'Edge Function passes server ply count');
 includes(edge, 'nextCommittedPlyCount(row.ply_count, true)', 'only a validated move increments the count');
 includes(edge, 'nextCommittedPlyCount(row.ply_count, false)', 'terminal actions preserve the count');
@@ -116,5 +134,5 @@ includes(actionValidation, 'export function parseActionBody', 'action payload va
 includes(actionValidation, 'UUID_PATTERN', 'game IDs are validated before database access');
 
 console.log(
-  `Server contract passed: ${sourceInvariantCount + rankedContracts.length} SQL invariants; seven source migrations are present in order. PostgreSQL/staging apply and two-client acceptance are still required before deployment.`,
+  `Server contract passed: ${sourceInvariantCount + rankedContracts.length + runtimeContracts.length} SQL invariants across source migrations and runtime smoke tests; seven source migrations are present in order. PostgreSQL/staging apply and two-client acceptance are still required before deployment.`,
 );
