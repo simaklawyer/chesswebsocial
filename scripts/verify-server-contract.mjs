@@ -129,7 +129,7 @@ const concurrencyContracts = [
   "from public.find_or_create_game('5+0')",
   'run_cas_commit',
   'STALE_GAME_STATE',
-  'success_count -eq 1',
+  '[[ "$success_count" -eq 1',
   "select version || '|' || ply_count",
 ];
 for (const fragment of concurrencyContracts) {
