@@ -13,7 +13,7 @@
     "verify:server-contract": "node scripts/verify-server-contract.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.0",
+    "@supabase/supabase-js": "2.119.2",
     "chess.js": "^1.4.0"
   },
   "devDependencies": {
