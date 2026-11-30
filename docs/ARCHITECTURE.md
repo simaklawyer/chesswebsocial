@@ -23,11 +23,11 @@ The repository contains:
 1. Supabase migrations for games, player profiles, public matchmaking, private rooms, time controls, rematches and final lock-order hardening.
 2. A ranked-integrity migration adding server-maintained ply count, minimum-ply eligibility and a pair/day rating-award ledger.
 3. `game-action` Edge Function for authenticated participant checks, legal UCI validation, server-time clock calculations and compare-and-swap state commits.
-4. Static SQL contract checks and a PostgreSQL 16 migration-replay CI job.
+4. Static SQL contract checks and a PostgreSQL 16 CI job which replays every migration and executes runtime smoke cases against matchmaking, queue heartbeat/cancel, private rooms, CAS commits, stale state, rematch and ELO restrictions.
 
 The frontend remains local-only. There is no Supabase browser client or persistent anonymous auth flow wired into `src/main.ts`; the Canvas controls do not yet call matchmaking RPCs or the Edge Function. Realtime subscriptions, reconnect UX and two-client flows are not yet integrated.
 
-Supabase staging is not configured in this branch. PostgreSQL CI uses a minimal compatibility scaffold to exercise SQL migration order and privileges. It cannot prove Supabase-managed Auth behaviour, project settings or actual network Realtime delivery.
+Supabase staging is not configured in this branch. PostgreSQL CI uses a minimal compatibility scaffold to exercise SQL migration order, selected RPC execution paths and privileges. It cannot prove Supabase-managed Auth behaviour, project settings or actual network Realtime delivery.
 
 ## Platform bridge
 
