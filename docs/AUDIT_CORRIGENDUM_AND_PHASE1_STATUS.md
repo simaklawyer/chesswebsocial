@@ -72,7 +72,7 @@ README архива заявляет 57 тестов для команды `npm 
 - Локальные часы 10+0, включая завершение по флагу и ничью при недостаточном материале; история часов откатывается вместе с ходами.
 - Responsive mobile-first экран; внешние Google Fonts удалены — сборка не зависит от удалённой типографики.
 
-**Ограничение:** это локальная hot-seat партия на одном устройстве. ИИ, матчмейкинг, авторизация и realtime не подключены к этому экрану.
+**Ограничение на момент первоначального Canvas-переноса:** это была локальная hot-seat партия на одном устройстве. В разделе 7 зафиксировано последующее подключение локального тренировочного бота. Матчмейкинг, авторизация и realtime по-прежнему не подключены к экрану.
 
 ### Platform и sound foundation
 
@@ -97,7 +97,7 @@ Root зависимости обновлены: Vite `^6.4.0`, Vitest `^5.1.2`. 
 
 ### Что ещё не выполнено
 
-- Root package-lock и переход на `npm ci` — не выполнены; CI пока делает `npm install`.
+- Root package-lock и переход на npm ci были открытыми задачами на момент первого отчёта; закрыты в разделе 8.
 - Supabase migrations из исходного 1.0.0 не перенесены в репозиторий и не применены к чистой staging базе.
 - Edge Function прошла Deno typecheck, но без migrations нельзя развёртывать её в Supabase.
 - `ply_count`, ranked eligibility, защита от farming и rate limit пар игроков пока не реализованы.
@@ -129,3 +129,35 @@ CI run #31, commit `2fdebeeaf64cb9332654a6a0b8dd1a75e1237440`:
 - `npm audit` — 0 vulnerabilities.
 
 Новый код всё ещё ожидает браузерные E2E-проверки. CI не запускает полноценный браузер и не доказывает удобство drag/touch на физическом телефоне.
+
+
+## 8. Lockfile и воспроизводимая установка
+
+После последнего этапа CI:
+- package-lock.json v3 добавлен в корень репозитория и соответствует текущему package.json.
+- Workflow использует npm ci, а не npm install.
+- Временно использовавшийся artifact/auto-commit этап удалён из финального workflow.
+- Node 22 используется для CI; Vitest 5.1.2 требует Node 22.12+.
+
+### Последний подтверждённый воспроизводимый прогон
+
+CI run #36, commit 2fd5c91585da1838c7c4f4d9a2eea9dd769b1920:
+- npm ci — success;
+- npm audit — 0 vulnerabilities (0 info/low/moderate/high/critical);
+- npm run typecheck — success;
+- **81 tests / 13 test files — passed**;
+- npm run build — success;
+- deno check supabase/functions/game-action/index.ts — success.
+
+Таким образом, ранее отмеченные проблемы с отсутствием lock-файла и использованием npm install закрыты.
+
+## 9. Актуальный остаток работ
+
+- Перенести, проаудировать и применить Supabase migrations на чистую staging базу; затем проверить реальный двухпользовательский матч.
+- До включения ELO добавить серверное ply_count, ranked eligibility и pair anti-farming limit.
+- Протестировать CAS conflict, duplicate request, concurrent moves, timeout, resign, reconnect и восстановление часов.
+- Реализовать production-подтверждение Yandex/VK identity assertion; не связывать внешний platform ID с Supabase user без проверки подписи.
+- Реализовать конкретные Yandex/VK SDK adapters и отдельно проверить возможности ОК.
+- Принять отдельное лицензионное решение по Stockfish GPL-3.0; пока движок не входит в bundle.
+- Провести браузерные E2E-проверки Canvas/Worker на мобильных viewport, touch/pointercancel, DPR, ориентации и доступности.
+- UI турниров, задач, Storm, чата и анализа пока не подключён; эти модули остаются изолированными библиотеками.
