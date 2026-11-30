@@ -27,7 +27,7 @@ root.innerHTML = `
             <div class="avatar black-avatar">♚</div>
             <div class="player-meta">
               <strong>Чёрные</strong>
-              <span>Локальный соперник</span>
+              <span>Игрок 2</span>
             </div>
             <div class="clock" id="black-clock">10:00</div>
           </div>
@@ -44,7 +44,7 @@ root.innerHTML = `
             <div class="avatar white-avatar">♔</div>
             <div class="player-meta">
               <strong>Белые</strong>
-              <span>Вы играете за белых</span>
+              <span>Игрок 1 · локальная партия</span>
             </div>
             <div class="clock active-clock" id="white-clock">10:00</div>
           </div>
@@ -116,8 +116,8 @@ root.innerHTML = `
   </main>
 `;
 
-const canvas = document.querySelector<HTMLCanvasElement>('#chess-board');
-if (!canvas) throw new Error('Chess canvas was not found');
+const canvas = document.querySelector<HTMLCanvasElement>('#chess-board')!;
+
 
 const game = new Chess();
 const renderer = new CanvasChessRenderer(canvas);
@@ -492,7 +492,12 @@ promotionLayer.addEventListener('click', (event) => {
 window.setInterval(() => {
   const expired = syncClock();
   refreshClockUi();
-  if (expired) render();
+  if (expired) {
+    pendingPromotion = null;
+    promotionLayer.hidden = true;
+    selected = null;
+    render();
+  }
 }, 200);
 
 function resizeBoard(): void {
