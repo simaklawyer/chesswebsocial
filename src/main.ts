@@ -1,4 +1,5 @@
 import { Chess, type Square } from 'chess.js';
+import { winnerAfterTimeout } from './services/multiplayer/timeoutRules';
 import { CanvasChessRenderer } from './render/CanvasChessRenderer';
 import { createChessScene } from './render/scene';
 import './style.css';
@@ -130,6 +131,19 @@ const promotionCancel = document.querySelector<HTMLButtonElement>('#cancel-promo
 const whiteClock = document.querySelector<HTMLElement>('#white-clock')!;
 const blackClock = document.querySelector<HTMLElement>('#black-clock')!;
 
+interface ClockSnapshot {
+  whiteMs: number;
+  blackMs: number;
+  running: boolean;
+  timedOutColor: 'w' | 'b' | null;
+}
+
+let whiteMs = 10 * 60_000;
+let blackMs = 10 * 60_000;
+let clockStartedAt: number | null = null;
+let timedOutColor: 'w' | 'b' | null = null;
+const clockHistory: ClockSnapshot[] = [];
+
 let selected: Square | null = null;
 let orientation: 'white' | 'black' = 'white';
 let pendingPromotion: { from: Square; to: Square } | null = null;
@@ -142,15 +156,60 @@ let pointer: {
 } | null = null;
 let animationFrame: number | null = null;
 let lastFrameTime = 0;
-const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-function formatClock(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
+function formatClock(milliseconds: number): string {
+  const totalSeconds = Math.ceil(Math.max(0, milliseconds) / 1000);
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function syncClock(): boolean {
+  if (clockStartedAt === null || timedOutColor !== null || game.isGameOver()) return false;
+  const now = Date.now();
+  const elapsed = Math.max(0, now - clockStartedAt);
+  clockStartedAt = now;
+  if (game.turn() === 'w') {
+    whiteMs = Math.max(0, whiteMs - elapsed);
+    if (whiteMs === 0) {
+      timedOutColor = 'w';
+      clockStartedAt = null;
+      return true;
+    }
+  } else {
+    blackMs = Math.max(0, blackMs - elapsed);
+    if (blackMs === 0) {
+      timedOutColor = 'b';
+      clockStartedAt = null;
+      return true;
+    }
+  }
+  return false;
+}
+
+function refreshClockUi(): void {
+  whiteClock.textContent = formatClock(whiteMs);
+  blackClock.textContent = formatClock(blackMs);
+  const active = clockStartedAt !== null && timedOutColor === null && !game.isGameOver();
+  whiteClock.classList.toggle('clock-active', active && game.turn() === 'w');
+  blackClock.classList.toggle('clock-active', active && game.turn() === 'b');
+}
+
+function timeoutText(): string {
+  if (timedOutColor === null) return '';
+  const expiredColor = timedOutColor === 'w' ? 'white' : 'black';
+  const opponentColor = timedOutColor === 'w' ? 'b' : 'w';
+  const opponentHasNonKingMaterial = game.board().some((rank) =>
+    rank.some((piece) => piece?.color === opponentColor && piece.type !== 'k')
+  );
+  const winner = winnerAfterTimeout(expiredColor, opponentHasNonKingMaterial, game.isInsufficientMaterial());
+  if (winner === 'draw') return 'Время вышло — ничья';
+  return `Время вышло — ${winner === 'white' ? 'белые' : 'чёрные'} победили`;
+}
+
 function statusText(): string {
+  if (timedOutColor !== null) return timeoutText();
   if (game.isCheckmate()) return `Мат — ${game.turn() === 'w' ? 'чёрные' : 'белые'} победили`;
   if (game.isStalemate()) return 'Пат — ничья';
   if (game.isThreefoldRepetition()) return 'Ничья — троекратное повторение';
@@ -195,7 +254,7 @@ function renderMoves(): void {
 }
 
 function render(): void {
-  const last = game.history({ verbose: true }).at(-1);
+  syncClock();
   renderer.setScene(createChessScene(game, { orientation, selected }));
   renderer.draw();
 
@@ -203,19 +262,13 @@ function render(): void {
   turnIcon.textContent = game.isCheckmate() || game.isCheck() ? '♛' : game.turn() === 'w' ? '♙' : '♟';
   turnIcon.classList.toggle('black-turn', game.turn() === 'b');
   undoButton.disabled = game.history().length === 0;
-  whiteClock.classList.toggle('clock-active', game.turn() === 'w' && !game.isGameOver());
-  blackClock.classList.toggle('clock-active', game.turn() === 'b' && !game.isGameOver());
-  whiteClock.textContent = formatClock(600);
-  blackClock.textContent = formatClock(600);
+  refreshClockUi();
   renderMoves();
-  canvas.setAttribute('aria-label',
-    `Шахматная доска. ${statusText()}. ${selected ? `Выбрана клетка ${selected}.` : 'Выберите фигуру.'}`
+
+  canvas.setAttribute(
+    'aria-label',
+    `Шахматная доска. ${statusText()}. ${selected ? `Выбрана клетка ${selected}.` : 'Выберите фигуру.'}`,
   );
-  if (last) {
-    canvas.dataset.lastMove = `${last.from}-${last.to}`;
-  } else {
-    delete canvas.dataset.lastMove;
-  }
 }
 
 function finishAnimation(from: Square, to: Square): void {
@@ -247,11 +300,26 @@ function finishAnimation(from: Square, to: Square): void {
 }
 
 function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): boolean {
+  if (timedOutColor !== null || game.isGameOver()) return false;
+  syncClock();
+  if (timedOutColor !== null) {
+    render();
+    return false;
+  }
+
+  const clockSnapshot: ClockSnapshot = {
+    whiteMs,
+    blackMs,
+    running: clockStartedAt !== null,
+    timedOutColor,
+  };
   try {
     const move = game.move({ from, to, ...(promotion ? { promotion } : {}) });
+    clockHistory.push(clockSnapshot);
     selected = null;
     pendingPromotion = null;
     promotionLayer.hidden = true;
+    clockStartedAt = game.isGameOver() ? null : Date.now();
     render();
     finishAnimation(move.from, move.to);
     return true;
@@ -261,6 +329,7 @@ function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n')
 }
 
 function attemptMove(from: Square, to: Square): void {
+  if (timedOutColor !== null || game.isGameOver()) return;
   const choices = game.moves({ square: from, verbose: true }).filter((move) => move.to === to);
   if (choices.length === 0) {
     const piece = game.get(to);
@@ -283,7 +352,7 @@ function attemptMove(from: Square, to: Square): void {
 }
 
 function selectSquare(square: Square): void {
-  if (game.isGameOver() || pendingPromotion) return;
+  if (game.isGameOver() || timedOutColor !== null || pendingPromotion) return;
   if (selected) {
     if (selected === square) {
       selected = null;
@@ -298,14 +367,8 @@ function selectSquare(square: Square): void {
   render();
 }
 
-function resizeBoard(): void {
-  const width = canvas.parentElement?.clientWidth ?? 320;
-  renderer.resize(width);
-  render();
-}
-
 canvas.addEventListener('pointerdown', (event: PointerEvent) => {
-  if (pendingPromotion || game.isGameOver()) return;
+  if (pendingPromotion || game.isGameOver() || timedOutColor !== null) return;
   const squareText = renderer.clientToSquare(event.clientX, event.clientY);
   if (!squareText) return;
   const square = squareText as Square;
@@ -365,6 +428,11 @@ canvas.addEventListener('keydown', (event: KeyboardEvent) => {
 
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', () => {
   game.reset();
+  whiteMs = 10 * 60_000;
+  blackMs = 10 * 60_000;
+  clockStartedAt = null;
+  timedOutColor = null;
+  clockHistory.length = 0;
   selected = null;
   pendingPromotion = null;
   promotionLayer.hidden = true;
@@ -377,10 +445,19 @@ document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', (
 
 undoButton.addEventListener('click', () => {
   if (pendingPromotion) return;
-  if (game.undo()) {
-    selected = null;
-    render();
+  if (!game.undo()) return;
+  const snapshot = clockHistory.pop();
+  if (snapshot) {
+    whiteMs = snapshot.whiteMs;
+    blackMs = snapshot.blackMs;
+    timedOutColor = snapshot.timedOutColor;
+    clockStartedAt = snapshot.running ? Date.now() : null;
   }
+  selected = null;
+  if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+  animationFrame = null;
+  renderer.cancelAnimation();
+  render();
 });
 
 document.querySelector<HTMLButtonElement>('#flip')!.addEventListener('click', () => {
@@ -411,6 +488,18 @@ promotionLayer.addEventListener('click', (event) => {
     render();
   }
 });
+
+window.setInterval(() => {
+  const expired = syncClock();
+  refreshClockUi();
+  if (expired) render();
+}, 200);
+
+function resizeBoard(): void {
+  const width = canvas.parentElement?.clientWidth ?? 320;
+  renderer.resize(width);
+  render();
+}
 
 if (typeof ResizeObserver !== 'undefined') {
   const resizeObserver = new ResizeObserver(resizeBoard);
