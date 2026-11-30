@@ -324,3 +324,39 @@ CI run #67, commit `31b8d658b220fb4d6ab9861ff9e2b7726c67223e`, завершил�
 Остаются отдельные staging тесты: две параллельные matchmaking сессии, гонки при join/cancel/rematch, timeout/resign через Edge Function, duplicate request/idempotency, конкурентный CAS от двух клиентов, reconnect, фактическое распространение Realtime событий, а также browser E2E для Canvas UI.
 
 PR #1 остаётся Draft; `main` не изменялась. Backend не развёртывался.
+
+
+## 17. Параллельные PostgreSQL-сессии: matchmaking и CAS race — проверены
+
+Этот раздел дополняет раздел 16: последовательные RPC smoke-тесты дополнили отдельным shell-сценарием `scripts/smoke-postgres-concurrency.sh`, который использует независимые подключения `psql`.
+
+### Проверенные сценарии
+
+**Одновременный matchmaking**
+- Две независимые PostgreSQL-сессии с разными `auth.uid()` одновременно вызывают `find_or_create_game('5+0')`.
+- После завершения проверяется, что существует ровно одна общая партия со статусом `playing`.
+- Проверяется отсутствие оставшихся waiting-комнат для этих двух пользователей.
+
+**Конкурентный CAS**
+- Две независимые сессии одновременно вызывают `commit_game_state` для одной партии с одинаковой ожидаемой версией.
+- Одна запись должна успешно завершиться.
+- Вторая обязана завершиться `STALE_GAME_STATE` (SQLSTATE 40001).
+- После гонки проверяется, что версия увеличилась ровно на один и `ply_count) увеличился ровно на один.
+
+### CI evidence
+
+CI run #74, commit `bd17745aa2c3923edb2c2601d0e460d90d99ee5f`, завершился успешно:
+- frontend job — success;
+- PostgreSQL migration, sequential RPC and multi-session concurrency job — success;
+- в логах подтверждено: `PostgreSQL concurrency smoke tests passed: two matchmaking sessions formed one game; one of two same-version CAS commits was rejected as stale.`;
+- frontend checks: npm audit — 0 vulnerabilities; **58 SQL contract checks**; TypeScript — success; **95 tests / 15 test files**; production build; Deno check.
+
+Ожидаемое сообщение `ERROR: STALE_GAME_STATE` в логах второго CAS запроса — это намеренно отклонённая устаревшая запись, которую тест проверяет как успешное поведение CAS, а не падение CI.
+
+### Пределы доказательства
+
+Это подтверждает сериализацию конкурентных транзакций на PostgreSQL 16. Это всё ещё не две браузерные сессии, не сетевой тест Edge Function и не проверка фактической доставки Realtime. В CI используется имитация Supabase Auth через тестовые `auth.uid()`/`auth.role()` на disposable database.
+
+Нужны отдельные staging проверки реальных Supabase Auth tokens, RLS policy evaluation под настоящими database roles, Edge Function timeout/resign, повторных/дублированных запросов, reconnect и Realtime delivery.
+
+PR #1 остаётся Draft; `main) не изменялась. Backend не развёртывался.
