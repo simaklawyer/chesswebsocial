@@ -6,6 +6,7 @@ const migration = read('../supabase/migrations/20261130000100_ranked_integrity.s
 const edge = read('../supabase/functions/game-action/index.ts');
 const clock = read('../src/services/multiplayer/serverClock.ts');
 const config = read('../supabase/config.toml');
+const actionValidation = read('../src/services/multiplayer/actionValidation.ts');
 
 const contracts = [
   [/add column if not exists ply_count integer not null default 0/i, 'database stores a non-negative server ply counter'],
