@@ -87,6 +87,9 @@ root.innerHTML = `
           <button class="action-button secondary" id="sound-toggle" type="button" aria-pressed="true">
             <span class="action-icon">♫</span> Звук: вкл
           </button>
+          <button class="action-button secondary" id="bot-toggle" type="button" aria-pressed="false">
+            <span class="action-icon">♞</span> Играть с ботом
+          </button>
           <button class="action-button primary" id="reset" type="button">
             <span class="action-icon">＋</span> Новая партия
           </button>
@@ -127,7 +130,16 @@ const game = new Chess();
 const renderer = new CanvasChessRenderer(canvas);
 const sounds = new SoundManager();
 const soundToggle = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
+const botToggle = document.querySelector<HTMLButtonElement>('#bot-toggle')!;
+const modeChip = document.querySelector<HTMLElement>('.mode-chip')!;
+const opponentName = document.querySelector<HTMLElement>('.opponent .player-meta strong')!;
+const opponentDescription = document.querySelector<HTMLElement>('.opponent .player-meta span')!;
 let soundEnabled = true;
+let botMode = false;
+let botThinking = false;
+let botRequestId = 0;
+const botWorker = new Worker(new URL('./features/bot/bot.worker.ts', import.meta.url), { type: 'module' });
+
 const status = document.querySelector<HTMLElement>('#status')!;
 const moveCount = document.querySelector<HTMLElement>('#move-count')!;
 const moveList = document.querySelector<HTMLElement>('#move-list')!;
@@ -182,6 +194,8 @@ function syncClock(): boolean {
     if (whiteMs === 0) {
       timedOutColor = 'w';
       clockStartedAt = null;
+      botThinking = false;
+      botRequestId++;
       return true;
     }
   } else {
@@ -189,6 +203,8 @@ function syncClock(): boolean {
     if (blackMs === 0) {
       timedOutColor = 'b';
       clockStartedAt = null;
+      botThinking = false;
+      botRequestId++;
       return true;
     }
   }
@@ -217,6 +233,7 @@ function timeoutText(): string {
 
 function statusText(): string {
   if (timedOutColor !== null) return timeoutText();
+  if (botThinking) return 'Компьютер думает…';
   if (game.isCheckmate()) return `Мат — ${game.turn() === 'w' ? 'чёрные' : 'белые'} победили`;
   if (game.isStalemate()) return 'Пат — ничья';
   if (game.isThreefoldRepetition()) return 'Ничья — троекратное повторение';
@@ -269,6 +286,12 @@ function render(): void {
   turnIcon.textContent = game.isCheckmate() || game.isCheck() ? '♛' : game.turn() === 'w' ? '♙' : '♟';
   turnIcon.classList.toggle('black-turn', game.turn() === 'b');
   undoButton.disabled = game.history().length === 0;
+  botToggle.disabled = game.history().length > 0 || botThinking;
+  botToggle.setAttribute('aria-pressed', String(botMode));
+  botToggle.innerHTML = `<span class="action-icon">♞</span> ${botMode ? 'Режим: с ботом' : 'Играть с ботом'}`;
+  opponentName.textContent = botMode ? 'Компьютер' : 'Чёрные';
+  opponentDescription.textContent = botMode ? 'Базовый тренировочный уровень' : 'Игрок 2';
+  modeChip.innerHTML = `<i></i> ${botMode ? 'ИГРА С БОТОМ' : 'ЛОКАЛЬНАЯ ИГРА'}`;
   refreshClockUi();
   renderMoves();
 
@@ -308,6 +331,7 @@ function finishAnimation(from: Square, to: Square): void {
 
 function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): boolean {
   if (timedOutColor !== null || game.isGameOver()) return false;
+  if (botMode && game.turn() === 'b' && !botThinking) return false;
   syncClock();
   if (timedOutColor !== null) {
     render();
@@ -332,6 +356,7 @@ function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n')
     clockStartedAt = game.isGameOver() ? null : Date.now();
     render();
     finishAnimation(move.from, move.to);
+    if (botMode && game.turn() === 'b' && !game.isGameOver()) requestBotMove();
     return true;
   } catch {
     return false;
@@ -339,7 +364,8 @@ function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n')
 }
 
 function attemptMove(from: Square, to: Square): void {
-  if (timedOutColor !== null || game.isGameOver()) return;
+  if (timedOutColor !== null || game.isGameOver() || botThinking) return;
+  if (botMode && game.turn() === 'b') return;
   const choices = game.moves({ square: from, verbose: true }).filter((move) => move.to === to);
   if (choices.length === 0) {
     const piece = game.get(to);
@@ -362,7 +388,8 @@ function attemptMove(from: Square, to: Square): void {
 }
 
 function selectSquare(square: Square): void {
-  if (game.isGameOver() || timedOutColor !== null || pendingPromotion) return;
+  if (game.isGameOver() || timedOutColor !== null || pendingPromotion || botThinking) return;
+  if (botMode && game.turn() === 'b') return;
   if (selected) {
     if (selected === square) {
       selected = null;
@@ -379,7 +406,7 @@ function selectSquare(square: Square): void {
 
 canvas.addEventListener('pointerdown', (event: PointerEvent) => {
   void sounds.unlock();
-  if (pendingPromotion || game.isGameOver() || timedOutColor !== null) return;
+  if (pendingPromotion || game.isGameOver() || timedOutColor !== null || botThinking || (botMode && game.turn() === 'b')) return;
   const squareText = renderer.clientToSquare(event.clientX, event.clientY);
   if (!squareText) return;
   const square = squareText as Square;
@@ -438,6 +465,8 @@ canvas.addEventListener('keydown', (event: KeyboardEvent) => {
 });
 
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', () => {
+  botRequestId++;
+  botThinking = false;
   game.reset();
   whiteMs = 10 * 60_000;
   blackMs = 10 * 60_000;
@@ -456,14 +485,22 @@ document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', (
 
 undoButton.addEventListener('click', () => {
   if (pendingPromotion) return;
-  if (!game.undo()) return;
-  const snapshot = clockHistory.pop();
-  if (snapshot) {
-    whiteMs = snapshot.whiteMs;
-    blackMs = snapshot.blackMs;
-    timedOutColor = snapshot.timedOutColor;
-    clockStartedAt = snapshot.running ? Date.now() : null;
+  botRequestId++;
+  botThinking = false;
+  const plies = botMode && game.history().length >= 2 ? 2 : 1;
+  let undone = false;
+  for (let index = 0; index < plies; index++) {
+    if (!game.undo()) break;
+    undone = true;
+    const snapshot = clockHistory.pop();
+    if (snapshot) {
+      whiteMs = snapshot.whiteMs;
+      blackMs = snapshot.blackMs;
+      timedOutColor = snapshot.timedOutColor;
+      clockStartedAt = snapshot.running ? Date.now() : null;
+    }
   }
+  if (!undone) return;
   selected = null;
   if (animationFrame !== null) cancelAnimationFrame(animationFrame);
   animationFrame = null;
@@ -473,6 +510,14 @@ undoButton.addEventListener('click', () => {
 
 document.querySelector<HTMLButtonElement>('#flip')!.addEventListener('click', () => {
   orientation = orientation === 'white' ? 'black' : 'white';
+  render();
+});
+
+botToggle.addEventListener('click', () => {
+  if (game.history().length > 0 || botThinking) return;
+  botMode = !botMode;
+  botRequestId++;
+  selected = null;
   render();
 });
 
@@ -508,10 +553,61 @@ promotionLayer.addEventListener('click', (event) => {
   }
 });
 
+interface BotWorkerResponse {
+  id: number;
+  fen: string;
+  move: { from: string; to: string; promotion?: string } | null;
+  error?: string;
+}
+
+function requestBotMove(): void {
+  if (!botMode || game.turn() !== 'b' || game.isGameOver() || timedOutColor !== null) return;
+  botThinking = true;
+  const id = ++botRequestId;
+  const fen = game.fen();
+  render();
+  botWorker.postMessage({ id, fen, budgetMs: 220 });
+}
+
+botWorker.addEventListener('message', (event: MessageEvent<BotWorkerResponse>) => {
+  const response = event.data;
+  if (!response || response.id !== botRequestId) return;
+  if (!botMode || response.fen !== game.fen() || game.turn() !== 'b' || game.isGameOver() || timedOutColor !== null) {
+    botThinking = false;
+    render();
+    return;
+  }
+  botThinking = false;
+  if (response.error || !response.move) {
+    render();
+    status.textContent = response.error ?? 'Бот не нашёл ход';
+    return;
+  }
+  const { from, to, promotion } = response.move;
+  const validFrom = /^[a-h][1-8]$/.test(from);
+  const validTo = /^[a-h][1-8]$/.test(to);
+  if (!validFrom || !validTo || (promotion && !['q','r','b','n'].includes(promotion))) {
+    render();
+    status.textContent = 'Ошибка ответа шахматного бота';
+    return;
+  }
+  commitMove(from as Square, to as Square, promotion as 'q' | 'r' | 'b' | 'n' | undefined);
+});
+
+botWorker.addEventListener('error', () => {
+  botThinking = false;
+  botRequestId++;
+  render();
+  status.textContent = 'Ошибка локального бота';
+});
+
 document.addEventListener('visibilitychange', () => {
   sounds.setMuted('hidden', document.hidden);
 });
-window.addEventListener('pagehide', () => sounds.dispose());
+window.addEventListener('pagehide', () => {
+  sounds.dispose();
+  botWorker.terminate();
+});
 
 window.setInterval(() => {
   const expired = syncClock();
