@@ -13,6 +13,7 @@ const clock = read('../src/services/multiplayer/serverClock.ts');
 const config = read('../supabase/config.toml');
 const actionValidation = read('../src/services/multiplayer/actionValidation.ts');
 const runtimeSmoke = read('../scripts/smoke-postgres-multiplayer.sql');
+const concurrencySmoke = read('../scripts/smoke-postgres-concurrency.sh');
 
 const baseMigrations = [
   '20261129000000_chess_online.sql',
@@ -123,6 +124,18 @@ for (const fragment of runtimeContracts) {
   includes(runtimeSmoke, fragment, `PostgreSQL runtime smoke test is missing: ${fragment}`);
 }
 
+const concurrencyContracts = [
+  'run_matchmaking',
+  "from public.find_or_create_game('5+0')",
+  'run_cas_commit',
+  'STALE_GAME_STATE',
+  'success_count -eq 1',
+  "select version || '|' || ply_count",
+];
+for (const fragment of concurrencyContracts) {
+  includes(concurrencySmoke, fragment, `PostgreSQL concurrency smoke test is missing: ${fragment}`);
+}
+
 includes(edge, 'p_ply_count: values.plyCount', 'Edge Function passes server ply count');
 includes(edge, 'nextCommittedPlyCount(row.ply_count, true)', 'only a validated move increments the count');
 includes(edge, 'nextCommittedPlyCount(row.ply_count, false)', 'terminal actions preserve the count');
@@ -134,5 +147,5 @@ includes(actionValidation, 'export function parseActionBody', 'action payload va
 includes(actionValidation, 'UUID_PATTERN', 'game IDs are validated before database access');
 
 console.log(
-  `Server contract passed: ${sourceInvariantCount + rankedContracts.length + runtimeContracts.length} SQL invariants across source migrations and runtime smoke tests; seven source migrations are present in order. PostgreSQL/staging apply and two-client acceptance are still required before deployment.`,
+  `Server contract passed: ${sourceInvariantCount + rankedContracts.length + runtimeContracts.length + concurrencyContracts.length} SQL invariants across source migrations and runtime smoke tests; seven source migrations are present in order. PostgreSQL/staging apply and two-client acceptance are still required before deployment.`,
 );
