@@ -216,3 +216,22 @@ CI run #51, commit `300dd89965923524ac8a5e9db26b17cb2005aecb`:
 - Deno check — success.
 
 README now explicitly warns not to run `supabase db push` or deploy `game-action` before the seven source migrations are ported and staging acceptance is complete.
+
+
+## 13. Ограничение входящего запроса game-action
+
+- Добавлен `src/services/multiplayer/actionValidation.ts`: единая allow-list команд `move`, `resign`, `claim_timeout`; проверка UUID; неизвестные поля не переносятся в команду.
+- Добавлены unit-тесты для валидных команд, некорректных payload, невалидных UUID и попыток передать лишние поля.
+- Edge Function теперь читает request body потоково, ограничивает тело 2048 байтами и проверяет как объявленный Content-Length, так и фактический размер. JSON декодируется в UTF-8 с fatal-режимом.
+- Это уменьшает риск исчерпания памяти крупным JSON и сужает поверхность входного API. Rate limiting и защита от автоматизированного перебора всё ещё требуют отдельного слоя.
+
+Проверка CI run #55, commit `622173dfd347430c4839ec9590fd5f3385d5dfa5`:
+- static server contract — success;
+- npm ci — success;
+- npm audit — 0 vulnerabilities;
+- TypeScript — success;
+- **95 tests / 15 test files — passed**;
+- production build — success;
+- Deno check Edge Function — success.
+
+Отдельно запущен `node scripts/verify-release.mjs` в распакованном исходном `chess-online-1.0.0.zip`: source package verifier passed (10 required files, 43 HTML IDs, 42 selectors, 7 SQL migrations). Это проверяет целостность исходного архива, а не применение его SQL в Supabase.
