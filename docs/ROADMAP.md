@@ -1,33 +1,40 @@
 # Roadmap
 
+A checkbox is marked complete only where the current branch contains implementation and automated evidence. A checked database migration item does not imply Supabase staging deployment.
+
 ## Phase 0 — repository bootstrap
 - [x] Public repository initialized.
-- [x] Codex instructions and initial Vite/TypeScript scaffold.
-- [ ] Import and audit the maintainer's existing project variants.
-- [ ] Select the target architecture and document trade-offs.
+- [x] Codex instructions and Vite/TypeScript scaffold.
+- [x] Existing project variants imported and audited.
+- [x] Target architecture boundaries and trade-offs documented.
 
 ## Phase 1 — playable core
-- [ ] Chess domain tests and complete game-state handling.
-- [ ] Canvas board renderer with responsive pointer/touch input.
-- [ ] Move history, promotion UI, clocks, settings, sound, and accessibility.
-- [ ] Bot difficulty and deterministic engine tests.
+- [x] Chess domain tests and complete local game-state handling through chess.js.
+- [x] Canvas board renderer with responsive pointer/touch input.
+- [x] Move history, promotion UI, local clocks, sound, and accessibility foundations.
+- [x] Training bot in a Web Worker with deterministic regression tests.
+- [ ] Browser E2E tests on physical/mobile viewports and orientation changes.
 
 ## Phase 2 — online foundation
-- [ ] Authentication and player profiles.
-- [ ] Server-authoritative game sessions and legal move validation.
-- [ ] Matchmaking, reconnect, rematch, invitations, and anti-abuse.
-- [ ] Ratings, history, and persistence.
+- [x] Server-authoritative game-action Edge Function draft with legal-move, server-clock and CAS checks.
+- [x] Ordered Supabase schema migrations for matchmaking, profiles, private rooms, time controls, rematches and ranked-integrity controls.
+- [x] CI migration replay on a fresh PostgreSQL 16 database, plus static SQL contract checks.
+- [ ] Supabase Auth client integration and persistent anonymous sessions.
+- [ ] Connect Canvas gameplay UI to matchmaking, private rooms, RPC actions and Realtime updates.
+- [ ] Reconnect/recovery and two-client acceptance against a real Supabase staging project.
+- [ ] Ratings, history UI, rate limits and abuse monitoring.
 
 ## Phase 3 — platform adapters
 - [ ] Verify current official Yandex Games SDK documentation.
 - [ ] Verify current VK Bridge documentation; assess OK support separately.
 - [ ] Implement isolated adapters and platform-specific builds.
+- [ ] Verify signed platform launch assertions on the server.
 - [ ] Test lifecycle events, ads, purchases, leaderboards, and invitations.
 
 ## Phase 4 — release readiness
-- [ ] Automated typecheck, unit tests, and production builds.
+- [x] Automated typecheck, unit tests, production builds, dependency audit and PostgreSQL migration replay.
 - [ ] Mobile performance and cross-browser testing.
 - [ ] Privacy, moderation, monetization, and platform compliance review.
 - [ ] Staged rollout and production monitoring.
 
-A phase is complete only with implementation and test evidence.
+A phase is complete only with implementation and test evidence. PostgreSQL CI does not count as a real Supabase staging deployment.
