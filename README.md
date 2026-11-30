@@ -16,7 +16,7 @@ The local game is functional as a development slice. The online game flow is **n
 
 ## Backend deployment status
 
-<badge>BLOCKED — DO NOT DEPLOY</badge>
+**BLOCKED — DO NOT DEPLOY**
 
 The source archive `chess-online-1.0.0.zip` contains seven base SQL migrations. They have been audited but are not yet all present in this repository. The current `20261130000100_ranked_integrity.sql` migration depends on those base migrations and must not be applied by itself.
 
