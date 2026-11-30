@@ -233,7 +233,7 @@ export default {
       if (clock.expired) {
         const finished = await commit(admin, row, {
           fen: row.fen, pgn: row.pgn, lastMove: row.last_move,
-          whiteTimeMs, blackTimeMs, status: 'finished',
+          whiteTimeMs, blackTimeMs, plyCount: row.ply_count, status: 'finished',
           winner: timeoutWinnerForPosition(row, clock.activeColor),
         });
         return json({ game: finished });
