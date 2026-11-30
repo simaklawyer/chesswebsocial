@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "verify:server-contract": "node scripts/verify-server-contract.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0"
