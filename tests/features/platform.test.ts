@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { DevAdapter } from '../../src/services/platform/DevAdapter';
 import { PauseController } from '../../src/services/platform/PauseController';
 import { PlatformManager } from '../../src/services/platform/PlatformManager';
-import type { AdapterHooks, PlatformAdapter, PlatformProfile } from '../../src/services/platform/types';
 
 describe('PauseController', () => {
   it('keeps the game paused until every independent reason has resumed', () => {
