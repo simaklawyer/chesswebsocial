@@ -5,12 +5,13 @@ Browser-based chess project built with TypeScript, Vite, `chess.js` and HTML5 Ca
 ## Current development status
 
 The current feature branch contains:
-- Canvas chessboard and local hot-seat play;
+- responsive Canvas chessboard and local hot-seat play;
 - a local training bot running in a Web Worker;
 - extracted tournament, puzzle/Storm, quick-chat and UCI adapter modules;
 - platform and audio foundations;
 - a Supabase Edge Function draft for authoritative move validation and server clocks;
-- server-side ply-count and ELO anti-farming hardening draft.
+- the full ordered Supabase SQL migration chain, including ranked-integrity hardening;
+- static SQL contract checks and PostgreSQL 16 migration replay in CI.
 
 The local game is functional as a development slice. The online game flow is **not yet connected to the Canvas screen**.
 
@@ -18,13 +19,18 @@ The local game is functional as a development slice. The online game flow is **n
 
 **BLOCKED — DO NOT DEPLOY**
 
-The source archive `chess-online-1.0.0.zip` contains seven base SQL migrations. They have been audited but are not yet all present in this repository. The current `20261130000100_ranked_integrity.sql` migration depends on those base migrations and must not be applied by itself.
+All seven base SQL migrations from `chess-online-1.0.0.zip` are now present in this repository in timestamp order. The eighth migration, `20261130000100_ranked_integrity.sql`, depends on them. Git object hashes for the seven transferred files were checked against the source archive.
 
-Do not run `supabase db push` and do not deploy `game-action` until:
-1. all seven source migrations have been ported in order;
-2. the complete migration chain has been applied to a clean staging project;
-3. RLS/RPC permissions and two-player matchmaking have passed staging tests;
-4. clock, timeout, resign, CAS race, rematch and reconnect behavior have passed integration tests.
+CI run #63 successfully applied all eight migrations to a fresh PostgreSQL 16 database with a minimal Supabase-compatible auth schema/role scaffold. It also checked the resulting tables, RPC signatures and privileges, RLS state, and Realtime publication membership.
+
+This is not a deployment to a real Supabase project. Before enabling online play:
+1. apply the complete migration chain to a clean Supabase staging project;
+2. verify RLS and RPC permissions using actual Supabase Auth sessions;
+3. run two-client matchmaking, private-room, rematch, heartbeat, timeout/resign, concurrent CAS and reconnect acceptance tests;
+4. connect the Canvas UI to Supabase Auth, RPC, Edge Function and Realtime;
+5. add rate limiting, abuse monitoring and browser E2E tests.
+
+Do not run `supabase db push` and do not deploy `game-action` before the staging and acceptance checks above.
 
 See [docs/SUPABASE_PHASE2_HARDENING.md](docs/SUPABASE_PHASE2_HARDENING.md).
 
@@ -41,7 +47,13 @@ npm run build
 deno check supabase/functions/game-action/index.ts
 ```
 
-GitHub Actions runs these checks on the feature branch. Passing CI confirms static checks, TypeScript, unit tests and production build; it does not replace PostgreSQL migration execution or staging acceptance.
+For PostgreSQL migration replay, provide a disposable PostgreSQL database through `DATABASE_URL` and run:
+
+```bash
+bash scripts/verify-postgres-migrations.sh
+```
+
+GitHub Actions runs the static, frontend and PostgreSQL migration checks on pull requests. A passing PostgreSQL replay confirms that the chain applies to PostgreSQL 16 under the documented compatibility scaffold; it does not replace a real Supabase staging deployment or two-client acceptance.
 
 ## Main documents
 
