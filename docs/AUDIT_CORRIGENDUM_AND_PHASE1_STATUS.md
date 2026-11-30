@@ -235,3 +235,15 @@ README now explicitly warns not to run `supabase db push` or deploy `game-action
 - Deno check Edge Function — success.
 
 Отдельно запущен `node scripts/verify-release.mjs` в распакованном исходном `chess-online-1.0.0.zip`: source package verifier passed (10 required files, 43 HTML IDs, 42 selectors, 7 SQL migrations). Это проверяет целостность исходного архива, а не применение его SQL в Supabase.
+
+
+## 14. Финальная проверка после обновления документации
+
+CI run #57, commit `93de82ca5934e93b7e4f0ab05f3eb46b05684c51`:
+- static server contract — success;
+- npm ci — success;
+- npm audit — 0 vulnerabilities;
+- TypeScript — success;
+- **95 tests / 15 test files — passed**;
+- production build — success;
+- Deno check Edge Function — success.
