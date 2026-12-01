@@ -9,12 +9,13 @@ command -v psql >/dev/null 2>&1 || {
 
 user1="00000000-0000-4000-8000-000000000101"
 user2="00000000-0000-4000-8000-000000000102"
+rate_user="00000000-0000-4000-8000-000000000103"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
 psql "$DATABASE_URL" --set ON_ERROR_STOP=1 <<SQL
 insert into auth.users(id)
-values ('$user1'), ('$user2')
+values ('$user1'), ('$user2'), ('$rate_user')
 on conflict (id) do nothing;
 SQL
 
@@ -138,4 +139,35 @@ cas_state="$(psql "$DATABASE_URL" --no-psqlrc --tuples-only --no-align --set ON_
   exit 1
 }
 
-echo "PostgreSQL concurrency smoke tests passed: two matchmaking sessions formed one game; one of two same-version CAS commits was rejected as stale."
+echo "Starting ten concurrent requests against a five-request per-user rate limit..."
+run_rate_limit() {
+  local output="$1"
+
+  psql "$DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align >"$output" 2>&1 <<SQL
+select set_config('request.jwt.claim.role', 'service_role', false);
+select public.consume_game_action_rate_limit('$rate_user', 5, 60);
+SQL
+}
+
+rate_pids=()
+for index in $(seq 1 10); do
+  run_rate_limit "$tmpdir/rate-$index.log" &
+  rate_pids+=("$!")
+done
+for pid in "${rate_pids[@]}"; do
+  wait "$pid"
+done
+
+allowed_count="$(grep -hxc 't' "$tmpdir"/rate-*.log || true)"
+denied_count="$(grep -hxc 'f' "$tmpdir"/rate-*.log || true)"
+stored_count="$(psql "$DATABASE_URL" --no-psqlrc --tuples-only --no-align --set ON_ERROR_STOP=1 --command="
+  select request_count from public.game_action_rate_limits where user_id = '$rate_user';
+")"
+
+[[ "$allowed_count" == "5" && "$denied_count" == "5" && "$stored_count" == "10" ]] || {
+  echo "Expected exactly five allowed and five denied requests with ten persisted attempts; got allowed=$allowed_count denied=$denied_count stored=$stored_count" >&2
+  cat "$tmpdir"/rate-*.log >&2
+  exit 1
+}
+
+echo "PostgreSQL concurrency smoke tests passed: matchmaking, CAS and atomic per-user rate limiting."
