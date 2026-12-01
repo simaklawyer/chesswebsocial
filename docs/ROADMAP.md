@@ -21,10 +21,12 @@ A checkbox is marked complete only where the current branch contains implementat
 - [x] CI migration replay on a fresh PostgreSQL 16 database, plus RPC runtime smoke coverage for matchmaking, private rooms, heartbeat, CAS, rematch and ELO eligibility.
 - [x] PostgreSQL parallel-session race tests: matchmaking produces one paired game and competing same-version CAS commits yield one accepted update.
 - [x] Static SQL contract checks covering source migrations and sequential/concurrent runtime smoke scenarios.
-- [ ] Supabase Auth client integration and persistent anonymous sessions.
-- [ ] Connect Canvas gameplay UI to matchmaking, private rooms, RPC actions and Realtime updates.
+- [x] Supabase Auth client integration and persistent anonymous sessions.
+- [x] Connect Canvas gameplay UI to matchmaking, private rooms, RPC actions and Realtime updates.
 - [ ] Reconnect/recovery and two-browser-client acceptance against a real Supabase staging project.
-- [ ] Ratings, history UI, rate limits and abuse monitoring.
+- [ ] Ratings and history UI.
+- [x] Per-user server-side fixed-window rate limit for the `game-action` Edge Function (60 requests per 60 seconds).
+- [ ] Extend throttling to matchmaking/private-room/rematch RPCs; add abuse monitoring and reporting tools.
 
 ## Phase 3 — platform adapters
 - [ ] Verify current official Yandex Games SDK documentation.
