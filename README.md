@@ -8,11 +8,12 @@ The current feature branch contains:
 - responsive Canvas chessboard and local hot-seat play;
 - a local training bot running in a Web Worker;
 - tournament, puzzle/Storm, quick-chat and UCI adapter foundations;
-- platform and audio foundations;
+- platform adapter system with Yandex Games SDK integration selected through `VITE_PLATFORM=yandex`; the default `dev` adapter does not claim a platform login;
+- independent pause-reason handling for platform events, tab visibility and ads; local clocks and audio pause together while online clocks remain server-authoritative;
 - Canvas-connected Supabase multiplayer flow: anonymous auth, active-game recovery, public matchmaking, private rooms, Realtime snapshots, waiting-room heartbeat, server-authoritative moves, resign, timeout claims and rematches;
 - monotonic ordering for RPC and Realtime game snapshots, preventing stale responses from rolling back newer state;
 - server-side move validation, server-clock calculation, CAS state commits and ranked-integrity controls;
-- eight ordered Supabase SQL migrations;
+- ten ordered Supabase SQL migrations, including ranked-integrity controls and server-side rate limits;
 - static SQL contract checks plus PostgreSQL 16 migration, RPC runtime and concurrent-session tests in CI.
 
 The local game is functional as a development slice. The online UI and service integration are implemented, but a real Supabase project has not yet been configured or acceptance-tested.
@@ -21,7 +22,7 @@ The local game is functional as a development slice. The online UI and service i
 
 **BLOCKED — DO NOT DEPLOY**
 
-All seven base SQL migrations from the source chess-online-1.0.0 archive are present in this repository in timestamp order. The eighth migration, 20261130000100_ranked_integrity.sql, depends on them.
+Seven base SQL migrations from the source chess-online-1.0.0 archive are present in timestamp order. Three additional migrations add ranked-integrity controls, the `game-action` rate limiter and database-level room/rematch rate limits. The complete chain contains ten migrations.
 
 CI run #102 successfully:
 - applied all eight migrations to a fresh PostgreSQL 16 database with a minimal Supabase-compatible auth schema/role scaffold;
@@ -36,9 +37,15 @@ This is not a deployment to a real Supabase project. The parallel tests run agai
 2. verify RLS and RPC permissions using actual Supabase Auth sessions;
 3. run two-client matchmaking, private-room, rematch, timeout/resign, concurrent CAS and reconnect acceptance tests against staging;
 4. verify real Edge Function JWT validation and Realtime delivery;
-5. add rate limiting, abuse monitoring and browser E2E tests.
+5. verify platform identity assertions server-side, add IP/device-level abuse monitoring and run browser/mobile E2E tests.
 
 Do not run supabase db push and do not deploy game-action before the staging and acceptance checks above.
+
+## Platform builds
+
+The browser build defaults to `VITE_PLATFORM=dev`. To enable the Yandex Games SDK adapter, set `VITE_PLATFORM=yandex` in the build environment and publish the result through Yandex Games so `/sdk.js` is supplied by the platform. `VITE_PLATFORM=vk` is not a supported release target; it currently shows a warning and uses the safe web adapter.
+
+The Yandex adapter is connected to the application lifecycle and has unit/CI coverage for SDK initialization, pause/resume, ad callbacks, overlapping pause reasons and cleanup. It does **not** yet verify the signed profile on a server, and the application does not yet invoke ad placements or grant monetization rewards. VK Bridge is not implemented.
 
 ## Development checks
 
