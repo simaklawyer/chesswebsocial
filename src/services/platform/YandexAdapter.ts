@@ -122,6 +122,7 @@ export class YandexAdapter implements PlatformAdapter {
   private gameplayActive = false;
   private adPauseActive = false;
   private adRequestPending = false;
+  private disposed = false;
 
   private readonly handlePlatformPause = (): void => {
     if (this.platformPaused) return;
@@ -145,6 +146,7 @@ export class YandexAdapter implements PlatformAdapter {
   async initialize(hooks: AdapterHooks): Promise<PlatformProfile> {
     if (this.profile) return { ...this.profile };
 
+    this.disposed = false;
     this.hooks = hooks;
     const sdk = await this.loadSdk();
 
@@ -197,7 +199,7 @@ export class YandexAdapter implements PlatformAdapter {
   }
 
   gameplayStart(): void {
-    if (!this.sdk || this.platformPaused || this.adPauseActive || this.gameplayActive) return;
+    if (!this.sdk || this.disposed || this.platformPaused || this.adPauseActive || this.gameplayActive) return;
     const start = this.sdk.features?.GameplayAPI?.start;
     if (typeof start !== 'function') return;
     start.call(this.sdk.features?.GameplayAPI);
@@ -303,6 +305,31 @@ export class YandexAdapter implements PlatformAdapter {
         finish(false);
       }
     });
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    const sdk = this.sdk;
+    sdk?.off('game_api_pause', this.handlePlatformPause);
+    sdk?.off('game_api_resume', this.handlePlatformResume);
+    this.gameplayStop();
+
+    if (this.adPauseActive) {
+      this.adPauseActive = false;
+      this.hooks?.resume('ad');
+    }
+    if (this.platformPaused) {
+      this.platformPaused = false;
+      this.hooks?.resume('platform');
+    }
+
+    this.sdk = null;
+    this.hooks = null;
+    this.profile = null;
+    this.signedProfile = null;
+    this.adRequestPending = false;
   }
 
   async share(url: string): Promise<boolean> {
