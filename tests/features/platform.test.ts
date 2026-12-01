@@ -70,6 +70,27 @@ describe('YandexAdapter', () => {
     expect(fake.sdk.on).toHaveBeenCalledWith('game_api_resume', expect.any(Function));
   });
 
+  it('cancels a pending player-profile initialization when disposed', async () => {
+    const fake = createYandexSdk();
+    let resolvePlayer!: (player: typeof fake.player) => void;
+    fake.sdk.getPlayer.mockImplementation(() => new Promise((resolve) => {
+      resolvePlayer = resolve;
+    }));
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    const pending = adapter.initialize({ pause: vi.fn(), resume: vi.fn() });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fake.sdk.getPlayer).toHaveBeenCalledOnce();
+    adapter.dispose();
+    resolvePlayer(fake.player);
+
+    await expect(pending).rejects.toThrow('initialization was cancelled');
+    await expect(adapter.getIdentityAssertion()).rejects.toThrow('not initialized');
+    expect(fake.sdk.off).toHaveBeenCalledWith('game_api_pause', expect.any(Function));
+    expect(fake.sdk.off).toHaveBeenCalledWith('game_api_resume', expect.any(Function));
+  });
+
   it('forwards the signed profile unchanged but returns no assertion without a signature', async () => {
     const signed = createYandexSdk({ signature: 'opaque.signed.profile' });
     const signedAdapter = new YandexAdapter({ loadSdk: async () => signed.sdk as never });
