@@ -306,6 +306,13 @@ export class YandexAdapter implements PlatformAdapter {
   }
 
   async share(url: string): Promise<boolean> {
-    return this.shareUrl(url);
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    return this.shareUrl(parsed.toString());
   }
 }
