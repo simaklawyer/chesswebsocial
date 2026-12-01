@@ -68,6 +68,12 @@ begin
   if to_regclass('public.game_action_rate_limits') is null then
     raise exception 'Missing public.game_action_rate_limits';
   end if;
+  if to_regclass('public.game_rpc_rate_limits') is null then
+    raise exception 'Missing public.game_rpc_rate_limits';
+  end if;
+  if to_regprocedure('public.guard_game_rpc_rate_limit()') is null then
+    raise exception 'Missing game RPC rate-limit trigger function';
+  end if;
   if to_regprocedure('public.consume_game_action_rate_limit(uuid,integer,integer)') is null then
     raise exception 'Missing game-action rate-limit RPC';
   end if;
@@ -106,6 +112,25 @@ begin
   end if;
   if not (select relrowsecurity from pg_class where oid = 'public.game_action_rate_limits'::regclass) then
     raise exception 'RLS is disabled for public.game_action_rate_limits';
+  end if;
+  if not (select relrowsecurity from pg_class where oid = 'public.game_rpc_rate_limits'::regclass) then
+    raise exception 'RLS is disabled for public.game_rpc_rate_limits';
+  end if;
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'games_rpc_rate_limit_guard'
+      and tgrelid = 'public.games'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'Game lifecycle rate-limit trigger is missing';
+  end if;
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'rematch_offers_rpc_rate_limit_guard'
+      and tgrelid = 'public.rematch_offers'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'Rematch rate-limit trigger is missing';
   end if;
 
   if not has_function_privilege('authenticated', 'public.find_or_create_game(text)', 'EXECUTE') then
