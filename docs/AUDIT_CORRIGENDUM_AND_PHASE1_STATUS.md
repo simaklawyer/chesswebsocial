@@ -360,3 +360,44 @@ CI run #74, commit `bd17745aa2c3923edb2c2601d0e460d90d99ee5f`, завершил�
 Нужны отдельные staging проверки реальных Supabase Auth tokens, RLS policy evaluation под настоящими database roles, Edge Function timeout/resign, повторных/дублированных запросов, reconnect и Realtime delivery.
 
 PR #1 остаётся Draft; `main) не изменялась. Backend не развёртывался.
+
+
+## 18. Онлайн Canvas-интеграция и финальная проверка CI #102
+
+### Изменения после CI #74
+
+- Canvas UI подключён к MultiplayerService: анонимная Supabase Auth, восстановление активной партии, публичный matchmaking, приватные комнаты, Realtime обновления, heartbeat waiting-комнат, серверная отправка ходов, resign, claim-timeout и rematch.
+- Локальные действия, несовместимые с сетевой партией (undo и переключение бота), блокируются в online mode.
+- Добавлен snapshotOrdering.ts: ответы RPC и события Realtime теперь проходят одну монотонную проверку версии/времени. Это не позволяет поздно вернувшемуся старому RPC-ответу перезаписать более новое состояние, уже полученное по Realtime.
+- Добавлены unit tests для первого snapshot, смены game ID, повышения/понижения версии, равной версии с более новым timestamp и повреждённых значений.
+- Supabase JS закреплён на версии 2.119.2; package-lock.json пересобран под эту версию. Временный CI job с правом записи lockfile удалён после обновления.
+- Дополнительный аудит обнаружил неверно экранированную проверку HTTP Content-Length в Edge Function. Проверка вынесена в общий helper isValidContentLength, исправлена и покрыта тестами корректных, malformed и небезопасно больших значений. Static server-contract verifier теперь требует вызов helper из Edge Function.
+
+### CI evidence
+
+CI run #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, завершился успешно:
+- frontend job — success;
+- PostgreSQL 16 migration + sequential RPC smoke + parallel matchmaking/CAS concurrency — success;
+- npm ci — success;
+- npm audit — 0 vulnerabilities;
+- server contract — 58 SQL invariants passed;
+- TypeScript — success;
+- **116 tests / 17 test files — passed**;
+- production build — success;
+- Deno check Edge Function — success.
+
+Run: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
+
+### Актуальные ограничения
+
+Успешный CI подтверждает чистую установку зависимостей, frontend build/unit tests, Deno type-check и SQL migration/runtime/concurrency smoke tests на disposable PostgreSQL 16. Он не подтверждает подключение к реальному Supabase project.
+
+До merge/deploy остаются:
+- применить восемь миграций на отдельном Supabase staging project;
+- проверить реальные Supabase Auth tokens, RLS под managed database roles, Edge Function JWT, серверные часы и Realtime delivery;
+- провести два независимых браузерных клиента через matchmaking, private room, reconnect, rematch, timeout/resign и concurrent move;
+- добавить abuse/rate-limit monitoring и браузерные E2E тесты на мобильных устройствах;
+- реализовать Yandex/VK platform adapters и серверную проверку подписанных launch assertions;
+- отдельно решить вопрос лицензирования Stockfish, прежде чем добавлять его binary.
+
+PR #1 остаётся Draft; main не изменялась. Supabase backend не развёртывался.
