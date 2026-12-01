@@ -31,6 +31,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+      - name: Build Yandex Games production bundle
+        env:
+          VITE_PLATFORM: yandex
+        run: |
+          npm run build:yandex
+          test -f dist-yandex/index.html
+          grep -R -q "YANDEX GAMES" dist-yandex/assets
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
