@@ -128,14 +128,12 @@ export class YandexAdapter implements PlatformAdapter {
     if (this.platformPaused) return;
     this.platformPaused = true;
     this.hooks?.pause('platform');
-    this.gameplayStop();
   };
 
   private readonly handlePlatformResume = (): void => {
     if (!this.platformPaused) return;
     this.platformPaused = false;
     this.hooks?.resume('platform');
-    this.gameplayStart();
   };
 
   constructor(options: YandexAdapterOptions = {}) {
@@ -147,8 +145,14 @@ export class YandexAdapter implements PlatformAdapter {
     if (this.profile) return { ...this.profile };
 
     this.disposed = false;
+    this.disposed = false;
     this.hooks = hooks;
     const sdk = await this.loadSdk();
+    this.sdk = sdk;
+    // Subscribe before the asynchronous player-profile request: startup ads can
+    // pause the game while getPlayer() is still resolving.
+    sdk.on('game_api_pause', this.handlePlatformPause);
+    sdk.on('game_api_resume', this.handlePlatformResume);
 
     let player: YandexPlayer;
     try {
@@ -158,7 +162,6 @@ export class YandexAdapter implements PlatformAdapter {
       player = await sdk.getPlayer();
     }
 
-    this.sdk = sdk;
     this.signedProfile = typeof player.signature === 'string' && player.signature.length > 0
       ? player.signature
       : null;
@@ -175,8 +178,6 @@ export class YandexAdapter implements PlatformAdapter {
     }
 
     this.profile = { externalPlayerId, displayName, authorized };
-    sdk.on('game_api_pause', this.handlePlatformPause);
-    sdk.on('game_api_resume', this.handlePlatformResume);
     return { ...this.profile };
   }
 
@@ -227,7 +228,6 @@ export class YandexAdapter implements PlatformAdapter {
         if (!opened || !this.adPauseActive) return;
         this.adPauseActive = false;
         this.hooks?.resume('ad');
-        if (!this.platformPaused) this.gameplayStart();
       };
       const finish = (error?: Error): void => {
         if (settled) return;
@@ -246,7 +246,6 @@ export class YandexAdapter implements PlatformAdapter {
               opened = true;
               this.adPauseActive = true;
               this.hooks?.pause('ad');
-              this.gameplayStop();
             },
             onClose: (wasShown) => {
               finish(wasShown ? undefined : new Error('Рекламный блок не был показан.'));
