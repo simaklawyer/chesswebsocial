@@ -35,3 +35,8 @@ export function parseActionBody(input: unknown): ActionBody {
 
   throw new ActionValidationError('Неизвестное действие.');
 }
+
+/** Accepts only a decimal byte count that can be represented safely in JavaScript. */
+export function isValidContentLength(value: string): boolean {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
