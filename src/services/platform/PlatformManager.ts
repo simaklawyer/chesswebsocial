@@ -12,6 +12,7 @@ export class PlatformManager {
   private initialized = false;
   private initializationPromise: Promise<PlatformManagerState> | null = null;
   private gameplayRequested = false;
+  private lifecycleGeneration = 0;
 
   constructor(readonly adapter: PlatformAdapter) {}
 
@@ -19,10 +20,14 @@ export class PlatformManager {
     if (this.initialized) return this.state;
     if (this.initializationPromise) return this.initializationPromise;
 
+    const generation = ++this.lifecycleGeneration;
     const pending = this.adapter.initialize({
       pause: (reason) => this.pause(reason),
       resume: (reason) => this.resume(reason),
     }).then((profile) => {
+      if (generation !== this.lifecycleGeneration) {
+        throw new Error('PlatformManager initialization was cancelled.');
+      }
       this.profile = profile;
       this.initialized = true;
       if (this.gameplayRequested && !this.pauses.paused) this.adapter.gameplayStart();
@@ -52,6 +57,7 @@ export class PlatformManager {
   }
 
   dispose(): void {
+    this.lifecycleGeneration++;
     this.gameplayRequested = false;
     this.adapter.gameplayStop();
     this.adapter.dispose?.();
