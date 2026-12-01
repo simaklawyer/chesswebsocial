@@ -246,6 +246,39 @@ describe('PauseController', () => {
 });
 
 describe('PlatformManager and DevAdapter', () => {
+  it('deduplicates concurrent platform initialization', async () => {
+    const fake = createYandexSdk();
+    let releaseSdk: ((sdk: typeof fake.sdk) => void) | null = null;
+    const loadSdk = vi.fn(() => new Promise<typeof fake.sdk>((resolve) => {
+      releaseSdk = resolve;
+    }));
+    const manager = new PlatformManager(new YandexAdapter({ loadSdk: loadSdk as never }));
+
+    const first = manager.initialize();
+    const second = manager.initialize();
+    expect(loadSdk).toHaveBeenCalledOnce();
+    releaseSdk?.(fake.sdk);
+    const [firstState, secondState] = await Promise.all([first, second]);
+    expect(firstState).toEqual(secondState);
+    expect(fake.sdk.getPlayer).toHaveBeenCalledOnce();
+  });
+
+  it('coordinates lifecycle calls with independent manager pause reasons', async () => {
+    const fake = createYandexSdk();
+    const manager = new PlatformManager(new YandexAdapter({ loadSdk: async () => fake.sdk as never }));
+    await manager.initialize();
+    manager.gameplayStart();
+    manager.pause('hidden');
+    manager.pause('ad');
+    manager.resume('ad');
+    expect(manager.pauses.paused).toBe(true);
+    expect(fake.sdk.features.GameplayAPI.stop).toHaveBeenCalledOnce();
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledOnce();
+    manager.resume('hidden');
+    expect(manager.pauses.paused).toBe(false);
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
+  });
+
   it('initializes without claiming external identity or login', async () => {
     const manager = new PlatformManager(new DevAdapter());
     const state = await manager.initialize();
