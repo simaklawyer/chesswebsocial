@@ -65,6 +65,12 @@ begin
   if to_regclass('public.game_rating_awards') is null then
     raise exception 'Missing public.game_rating_awards';
   end if;
+  if to_regclass('public.game_action_rate_limits') is null then
+    raise exception 'Missing public.game_action_rate_limits';
+  end if;
+  if to_regprocedure('public.consume_game_action_rate_limit(uuid,integer,integer)') is null then
+    raise exception 'Missing game-action rate-limit RPC';
+  end if;
 
   if to_regprocedure('public.find_or_create_game(text)') is null then
     raise exception 'Missing time-control matchmaking RPC';
@@ -98,6 +104,9 @@ begin
   if not (select relrowsecurity from pg_class where oid = 'public.rematch_offers'::regclass) then
     raise exception 'RLS is disabled for public.rematch_offers';
   end if;
+  if not (select relrowsecurity from pg_class where oid = 'public.game_action_rate_limits'::regclass) then
+    raise exception 'RLS is disabled for public.game_action_rate_limits';
+  end if;
 
   if not has_function_privilege('authenticated', 'public.find_or_create_game(text)', 'EXECUTE') then
     raise exception 'authenticated cannot execute matchmaking RPC';
@@ -113,6 +122,12 @@ begin
   end if;
   if has_function_privilege('authenticated', 'public.game_server_time()', 'EXECUTE') then
     raise exception 'authenticated unexpectedly can execute server clock RPC';
+  end if;
+  if not has_function_privilege('service_role', 'public.consume_game_action_rate_limit(uuid,integer,integer)', 'EXECUTE') then
+    raise exception 'service_role cannot execute game-action rate-limit RPC';
+  end if;
+  if has_function_privilege('authenticated', 'public.consume_game_action_rate_limit(uuid,integer,integer)', 'EXECUTE') then
+    raise exception 'authenticated unexpectedly can execute game-action rate-limit RPC';
   end if;
 
   if not exists (
