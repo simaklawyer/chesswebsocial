@@ -8,6 +8,7 @@ const includes = (source, fragment, description) => {
 };
 
 const migration = readMigration('20261130000100_ranked_integrity.sql');
+const rateLimitMigration = readMigration('20261201000100_game_action_rate_limits.sql');
 const edge = read('../supabase/functions/game-action/index.ts');
 const clock = read('../src/services/multiplayer/serverClock.ts');
 const config = read('../supabase/config.toml');
@@ -119,6 +120,8 @@ const runtimeContracts = [
   'public.respond_rematch(v_offer.id, true)',
   'public.game_rating_awards',
   'ply_count = 3',
+  'public.consume_game_action_rate_limit(v_user4, 2, 60)',
+  'The rate limiter did not persist the denied attempt',
 ];
 for (const fragment of runtimeContracts) {
   includes(runtimeSmoke, fragment, `PostgreSQL runtime smoke test is missing: ${fragment}`);
@@ -143,6 +146,14 @@ includes(clock, 'Number.isSafeInteger(current)', 'ply counter input is validated
 includes(config, 'verify_jwt = true', 'Edge Function JWT verification is enabled');
 includes(edge, 'MAX_ACTION_BODY_BYTES = 2048', 'Edge Function has a bounded action body size');
 includes(edge, 'isValidContentLength(declaredLength)', 'Edge Function validates decimal Content-Length safely');
+includes(rateLimitMigration, 'create table if not exists public.game_action_rate_limits', 'rate-limit counters are stored server-side');
+includes(rateLimitMigration, 'return v_request_count <= p_limit', 'rate limiter returns a committed allow/deny result');
+includes(rateLimitMigration, "coalesce(auth.role(), '') <> 'service_role'", 'rate-limit RPC is restricted to service role');
+includes(edge, "'consume_game_action_rate_limit'", 'Edge Function checks the server-side rate limit');
+includes(edge, "p_limit: 60", 'game-action rate limit is 60 requests per window');
+const rateLimitCallIndex = edge.indexOf("'consume_game_action_rate_limit'");
+const bodyReadIndex = edge.indexOf('const body = await readActionBody(request);');
+assert.ok(rateLimitCallIndex >= 0 && rateLimitCallIndex < bodyReadIndex, 'rate limit must run before parsing the request body');
 includes(edge, 'reader.read()', 'request body is read incrementally with a size cap');
 includes(actionValidation, 'export function parseActionBody', 'action payload validation is shared and testable');
 includes(actionValidation, 'UUID_PATTERN', 'game IDs are validated before database access');
