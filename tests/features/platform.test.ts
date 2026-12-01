@@ -284,6 +284,23 @@ describe('PlatformManager and DevAdapter', () => {
     expect(fake.sdk.getPlayer).toHaveBeenCalledOnce();
   });
 
+  it('does not restore initialized state when disposed during adapter initialization', async () => {
+    const adapter = new DevAdapter();
+    let resolveProfile!: (profile: Awaited<ReturnType<DevAdapter['initialize']>>) => void;
+    vi.spyOn(adapter, 'initialize').mockImplementation(() => new Promise((resolve) => {
+      resolveProfile = resolve;
+    }));
+    const manager = new PlatformManager(adapter);
+    const pending = manager.initialize();
+
+    manager.dispose();
+    resolveProfile({ externalPlayerId: 'stale-player', displayName: 'Stale', authorized: true });
+
+    await expect(pending).rejects.toThrow('initialization was cancelled');
+    expect(manager.state.initialized).toBe(false);
+    expect(manager.state.profile).toBeNull();
+  });
+
   it('does not start gameplay until requested and waits for startup pauses to clear', async () => {
     const fake = createYandexSdk();
     const manager = new PlatformManager(new YandexAdapter({ loadSdk: async () => fake.sdk as never }));
