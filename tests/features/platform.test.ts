@@ -257,7 +257,7 @@ describe('PlatformManager and DevAdapter', () => {
     const first = manager.initialize();
     const second = manager.initialize();
     expect(loadSdk).toHaveBeenCalledOnce();
-    releaseSdk?.(fake.sdk);
+    releaseSdk(fake.sdk);
     const [firstState, secondState] = await Promise.all([first, second]);
     expect(firstState).toEqual(secondState);
     expect(fake.sdk.getPlayer).toHaveBeenCalledOnce();
