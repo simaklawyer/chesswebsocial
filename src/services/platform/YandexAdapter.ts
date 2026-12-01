@@ -115,7 +115,6 @@ export class YandexAdapter implements PlatformAdapter {
   private readonly loadSdk: () => Promise<YandexSdk>;
   private readonly shareUrl: (url: string) => Promise<boolean>;
   private sdk: YandexSdk | null = null;
-  private player: YandexPlayer | null = null;
   private hooks: AdapterHooks | null = null;
   private profile: PlatformProfile | null = null;
   private signedProfile: string | null = null;
@@ -157,7 +156,6 @@ export class YandexAdapter implements PlatformAdapter {
     }
 
     this.sdk = sdk;
-    this.player = player;
     this.signedProfile = typeof player.signature === 'string' && player.signature.length > 0
       ? player.signature
       : null;
