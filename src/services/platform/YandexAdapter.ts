@@ -281,7 +281,6 @@ export class YandexAdapter implements PlatformAdapter {
         if (!opened || !this.adPauseActive) return;
         this.adPauseActive = false;
         this.hooks?.resume('ad');
-        if (!this.platformPaused) this.gameplayStart();
       };
       const finish = (result: boolean): void => {
         if (settled) return;
@@ -299,7 +298,6 @@ export class YandexAdapter implements PlatformAdapter {
               opened = true;
               this.adPauseActive = true;
               this.hooks?.pause('ad');
-              this.gameplayStop();
             },
             onRewarded: () => {
               if (!settled) rewarded = true;
