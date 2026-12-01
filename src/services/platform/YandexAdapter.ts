@@ -145,7 +145,6 @@ export class YandexAdapter implements PlatformAdapter {
     if (this.profile) return { ...this.profile };
 
     this.disposed = false;
-    this.disposed = false;
     this.hooks = hooks;
     const sdk = await this.loadSdk();
     this.sdk = sdk;
@@ -156,10 +155,19 @@ export class YandexAdapter implements PlatformAdapter {
 
     let player: YandexPlayer;
     try {
-      player = await sdk.getPlayer({ signed: true });
-    } catch {
-      // Profile display can work even when the project has no signing setup yet.
-      player = await sdk.getPlayer();
+      try {
+        player = await sdk.getPlayer({ signed: true });
+      } catch {
+        // Profile display can work even when the project has no signing setup yet.
+        player = await sdk.getPlayer();
+      }
+    } catch (error) {
+      sdk.off('game_api_pause', this.handlePlatformPause);
+      sdk.off('game_api_resume', this.handlePlatformResume);
+      this.sdk = null;
+      this.hooks = null;
+      this.platformPaused = false;
+      throw error;
     }
 
     this.signedProfile = typeof player.signature === 'string' && player.signature.length > 0
