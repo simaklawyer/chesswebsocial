@@ -212,7 +212,7 @@ export default {
         throw new HttpError('Не удалось проверить ограничение частоты запросов.', 503);
       }
       if (rateLimitAllowed !== true) {
-        throw new HttpError('Слишком много действий. Повторите попытку через минуту.', 429);
+        throw new HttpError('Лимит запросов исчерпан. Подождите немного и повторите попытку.', 429);
       }
 
       const body = await readActionBody(request);
