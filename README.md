@@ -45,6 +45,14 @@ The browser build defaults to `VITE_PLATFORM=dev`. To enable the Yandex Games SD
 
 The Yandex adapter is connected to the application lifecycle and has unit/CI coverage for SDK initialization, pause/resume, ad callbacks, overlapping pause reasons and cleanup. It does **not** yet verify the signed profile on a server, and the application does not yet invoke ad placements or grant monetization rewards. VK Bridge is not implemented.
 
+Build a Yandex target with:
+
+~~~bash
+VITE_PLATFORM=yandex npm run build:yandex
+~~~
+
+CI builds this target separately from the default web bundle and checks that the platform-specific bundle contains the Yandex launch mode.
+
 ## Development checks
 
 Requirements: Node.js 22.12+.
