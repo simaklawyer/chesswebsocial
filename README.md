@@ -25,7 +25,7 @@ The local game is functional as a development slice. The online UI and service i
 Seven base SQL migrations from the source chess-online-1.0.0 archive are present in timestamp order. Three additional migrations add ranked-integrity controls, the `game-action` rate limiter and database-level room/rematch rate limits. The complete chain contains ten migrations.
 
 CI run #102 successfully:
-- applied all eight migrations to a fresh PostgreSQL 16 database with a minimal Supabase-compatible auth schema/role scaffold;
+- applied all ten migrations to a fresh PostgreSQL 16 database with a minimal Supabase-compatible auth schema/role scaffold;
 - checked tables, RPC signatures and privileges, RLS state and Realtime publication membership;
 - executed SQL runtime cases for public matchmaking, queue heartbeat/cancel, private-room create/join, privileged CAS commits, stale version rejection, no-ply board mutation rejection, rematch request/acceptance and ELO pair/day and minimum-ply rules;
 - opened two independent PostgreSQL sessions concurrently: two matchmaking requests formed exactly one game without an orphan waiting room, and two commits using the same game version produced one success and one STALE_GAME_STATE rejection.
