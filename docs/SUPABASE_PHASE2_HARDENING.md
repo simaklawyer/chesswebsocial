@@ -28,6 +28,8 @@
 - supabase/config.toml включает verify_jwt = true.
 - Canvas UI интегрирован с MultiplayerService: anonymous auth, восстановление активной игры, matchmaking, private rooms, Realtime, heartbeat, server actions и rematch.
 - RPC/Realtime snapshots проходят монотонную проверку версии/времени, чтобы устаревший ответ не откатывал более новое состояние.
+- Edge Function перед чтением тела и обращением к партии проверяет атомарный fixed-window лимит: не более 60 запросов на одну Supabase Auth identity за 60 секунд.
+- Счётчик хранится в закрытой RLS-таблице `game_action_rate_limits`; RPC доступен только `service_role`. Запросы сверх лимита возвращают HTTP 429; при ошибке самого limiter endpoint работает fail-closed с HTTP 503.
 
 ## Проверки CI
 
@@ -53,10 +55,10 @@ CI run: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
 2. Проверить RLS и RPC permissions с реальными Supabase Auth sessions и managed database roles.
 3. Проверить Edge Function JWT, серверные часы, timeout/resign и concurrent CAS через сеть.
 4. Провести два независимых браузерных клиента через public matchmaking, private rooms, Realtime delivery, reconnect и rematch.
-5. Добавить rate limiting, abuse monitoring и мобильные browser E2E tests.
+5. Расширить rate limiting на matchmaking/private-room/rematch RPC, добавить abuse monitoring и мобильные browser E2E tests.
 
 ## Ограничения анти-фарминга
 
-Текущая миграция закрывает короткие партии и повторное начисление ELO одной паре за день. Она не является полной античит-системой: не обнаруживает мультиаккаунты, договорные результаты, ботов и аномальные игровые паттерны. Для публичного рейтинга дополнительно нужны rate limits, abuse monitoring и инструменты жалоб.
+Текущая миграция закрывает короткие партии и повторное начисление ELO одной паре за день. Она не является полной античит-системой: не обнаруживает мультиаккаунты, договорные результаты, ботов и аномальные игровые паттерны. Для публичного рейтинга дополнительно нужны лимиты на matchmaking/private-room/rematch RPC, abuse monitoring и инструменты жалоб. Текущий лимит 60/60 защищает только Edge Function `game-action` и не является IP-лимитом или полной античит-системой.
 
 PR #1 остаётся Draft. main не изменялась. Backend не развёртывался.
