@@ -1319,7 +1319,9 @@ async function initializePlatform(): Promise<void> {
   try {
     await platformManager.initialize();
     platformManager.ready();
-    if (!document.hidden) platformManager.gameplayStart();
+    // Register the intended gameplay state even while hidden; PlatformManager
+    // starts the provider lifecycle only after every pause reason is cleared.
+    platformManager.gameplayStart();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Неизвестная ошибка SDK';
     console.error('[platform] SDK initialization failed:', error);
