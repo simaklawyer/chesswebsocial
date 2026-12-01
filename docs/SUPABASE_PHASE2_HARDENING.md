@@ -35,7 +35,7 @@
 
 ## Проверки CI
 
-CI run #122, commit e7537a04204733937809ee151f708798cbcab80b, завершился успешно. Он включает десять параллельных запросов на лимит 5, runtime-тесты лимитов комнат и реваншей и полный прогон PostgreSQL migrations/runtime/concurrency. Предыдущий baseline CI #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, также завершился успешно:
+CI run #124, commit d47f9a42013149a8e38e04d42efb89a8ee7c7a22, завершился успешно. Он включает 2 новых unit-теста клиентского отображения rate-limit ошибок, десять параллельных запросов на лимит 5, runtime-тесты лимитов комнат и реваншей и полный прогон PostgreSQL migrations/runtime/concurrency. Предыдущий baseline CI #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, также завершился успешно:
 - npm ci и npm audit — 0 vulnerabilities;
 - 58 static server-contract invariants;
 - TypeScript;
@@ -46,7 +46,9 @@ CI run #122, commit e7537a04204733937809ee151f708798cbcab80b, завершилс
 - последовательные RPC smoke tests: matchmaking, heartbeat/cancel, private rooms, CAS, rematch и ranked integrity;
 - конкурентные PostgreSQL-сессии: matchmaking формирует одну партию, CAS принимает один из двух одновременных коммитов и отклоняет второй как stale.
 
-Latest CI run #122: https://github.com/simaklawyer/chesswebsocial/actions/runs/46588360847
+Latest CI run #124: https://github.com/simaklawyer/chesswebsocial/actions/runs/46588557850
+
+Database rate-limit migration CI #122: https://github.com/simaklawyer/chesswebsocial/actions/runs/46588360847
 
 Baseline CI run #102: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
 
