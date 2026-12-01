@@ -142,9 +142,11 @@ includes(edge, 'nextCommittedPlyCount(row.ply_count, false)', 'terminal actions 
 includes(clock, 'Number.isSafeInteger(current)', 'ply counter input is validated');
 includes(config, 'verify_jwt = true', 'Edge Function JWT verification is enabled');
 includes(edge, 'MAX_ACTION_BODY_BYTES = 2048', 'Edge Function has a bounded action body size');
+includes(edge, 'isValidContentLength(declaredLength)', 'Edge Function validates decimal Content-Length safely');
 includes(edge, 'reader.read()', 'request body is read incrementally with a size cap');
 includes(actionValidation, 'export function parseActionBody', 'action payload validation is shared and testable');
 includes(actionValidation, 'UUID_PATTERN', 'game IDs are validated before database access');
+includes(actionValidation, 'export function isValidContentLength', 'Content-Length parsing is shared and unit-tested');
 
 console.log(
   `Server contract passed: ${sourceInvariantCount + rankedContracts.length + runtimeContracts.length + concurrencyContracts.length} SQL invariants across source migrations and runtime smoke tests; seven source migrations are present in order. PostgreSQL/staging apply and two-client acceptance are still required before deployment.`,
