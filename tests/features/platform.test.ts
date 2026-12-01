@@ -94,7 +94,7 @@ describe('YandexAdapter', () => {
       authorized: true,
     });
     expect(fake.sdk.getPlayer).toHaveBeenNthCalledWith(1, { signed: true });
-    expect(fake.sdk.getPlayer).toHaveBeenNthCalledWith(2, undefined);
+    expect(fake.sdk.getPlayer).toHaveBeenNthCalledWith(2);
     await expect(adapter.getIdentityAssertion()).resolves.toBeNull();
   });
 
