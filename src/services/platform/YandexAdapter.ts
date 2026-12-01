@@ -121,6 +121,7 @@ export class YandexAdapter implements PlatformAdapter {
   private platformPaused = false;
   private gameplayActive = false;
   private adPauseActive = false;
+  private adRequestPending = false;
 
   private readonly handlePlatformPause = (): void => {
     if (this.platformPaused) return;
@@ -196,7 +197,7 @@ export class YandexAdapter implements PlatformAdapter {
   }
 
   gameplayStart(): void {
-    if (!this.sdk || this.platformPaused || this.gameplayActive) return;
+    if (!this.sdk || this.platformPaused || this.adPauseActive || this.gameplayActive) return;
     const start = this.sdk.features?.GameplayAPI?.start;
     if (typeof start !== 'function') return;
     start.call(this.sdk.features?.GameplayAPI);
@@ -212,7 +213,10 @@ export class YandexAdapter implements PlatformAdapter {
   async showInterstitial(): Promise<void> {
     const ads = this.sdk?.adv;
     if (!ads) throw new Error('Полноэкранная реклама недоступна в Yandex Games SDK.');
+    if (this.platformPaused) throw new Error('Нельзя открыть рекламу, пока игра приостановлена платформой.');
+    if (this.adRequestPending) throw new Error('Рекламный запрос уже выполняется.');
 
+    this.adRequestPending = true;
     await new Promise<void>((resolve, reject) => {
       let settled = false;
       let opened = false;
@@ -227,6 +231,7 @@ export class YandexAdapter implements PlatformAdapter {
         if (settled) return;
         settled = true;
         cleanup();
+        this.adRequestPending = false;
         if (error) reject(error);
         else resolve();
       };
@@ -255,8 +260,9 @@ export class YandexAdapter implements PlatformAdapter {
 
   async showRewarded(): Promise<boolean> {
     const ads = this.sdk?.adv;
-    if (!ads) return false;
+    if (!ads || this.platformPaused || this.adRequestPending) return false;
 
+    this.adRequestPending = true;
     return new Promise<boolean>((resolve) => {
       let settled = false;
       let opened = false;
@@ -272,6 +278,7 @@ export class YandexAdapter implements PlatformAdapter {
         if (settled) return;
         settled = true;
         cleanup();
+        this.adRequestPending = false;
         resolve(result);
       };
 
