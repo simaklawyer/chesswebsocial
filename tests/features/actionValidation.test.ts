@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ActionValidationError, parseActionBody } from '../../src/services/multiplayer/actionValidation';
+import { ActionValidationError, isValidContentLength, parseActionBody } from '../../src/services/multiplayer/actionValidation';
 
 const gameId = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -42,4 +42,17 @@ describe('parseActionBody', () => {
       action: 'resign', gameId, userId: 'attacker', winner: 'white', admin: true,
     })).toEqual({ action: 'resign', gameId });
   });
+});
+
+describe('isValidContentLength', () => {
+  it.each(['0', '1', '2048', '00042'])('accepts a decimal byte count: %s', (value) => {
+    expect(isValidContentLength(value)).toBe(true);
+  });
+
+  it.each(['', '-1', '+1', '1.5', '12bytes', '1e3', '9007199254740992'])(
+    'rejects malformed or unsafe byte counts: %s',
+    (value) => {
+      expect(isValidContentLength(value)).toBe(false);
+    },
+  );
 });
