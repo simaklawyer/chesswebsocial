@@ -158,8 +158,8 @@ for pid in "${rate_pids[@]}"; do
   wait "$pid"
 done
 
-allowed_count="$(grep -hxc 't' "$tmpdir"/rate-*.log || true)"
-denied_count="$(grep -hxc 'f' "$tmpdir"/rate-*.log || true)"
+allowed_count="$(grep -hxc 't' "$tmpdir"/rate-*.log | awk '{sum += $1} END {print sum + 0}')"
+denied_count="$(grep -hxc 'f' "$tmpdir"/rate-*.log | awk '{sum += $1} END {print sum + 0}')"
 stored_count="$(psql "$DATABASE_URL" --no-psqlrc --tuples-only --no-align --set ON_ERROR_STOP=1 --command="
   select request_count from public.game_action_rate_limits where user_id = '$rate_user';
 ")"
