@@ -6,6 +6,9 @@ import { isSupabaseConfigured } from './services/supabase/client';
 import type { MultiplayerGame, RematchOffer, TimeControl } from './services/multiplayer/types';
 import { CanvasChessRenderer } from './render/CanvasChessRenderer';
 import { SoundManager } from './services/audio/SoundManager';
+import { DevAdapter } from './services/platform/DevAdapter';
+import { PlatformManager } from './services/platform/PlatformManager';
+import { YandexAdapter } from './services/platform/YandexAdapter';
 import { createChessScene } from './render/scene';
 import './style.css';
 
@@ -201,6 +204,23 @@ const onlineRematchText = document.querySelector<HTMLElement>('#online-rematch-t
 const onlineRematchAcceptButton = document.querySelector<HTMLButtonElement>('#online-rematch-accept')!;
 const onlineRematchDeclineButton = document.querySelector<HTMLButtonElement>('#online-rematch-decline')!;
 const modeChip = document.querySelector<HTMLElement>('.mode-chip')!;
+const topbarLabel = document.querySelector<HTMLElement>('.topbar-label')!;
+const platformTarget = import.meta.env.VITE_PLATFORM ?? 'dev';
+const platformAdapter = platformTarget === 'yandex' ? new YandexAdapter() : new DevAdapter();
+const platformManager = new PlatformManager(platformAdapter);
+
+if (platformTarget === 'yandex') {
+  modeChip.innerHTML = '<i></i> YANDEX GAMES';
+  topbarLabel.textContent = 'PLATFORM BUILD';
+} else if (platformTarget === 'vk') {
+  modeChip.innerHTML = '<i></i> VK SDK NOT CONFIGURED';
+  topbarLabel.textContent = 'WEB PREVIEW ONLY';
+  console.warn('[platform] VK adapter is not implemented; using the safe web adapter.');
+} else {
+  modeChip.innerHTML = '<i></i> WEB GAME';
+  topbarLabel.textContent = 'LOCAL WEB BUILD';
+}
+
 const opponentName = document.querySelector<HTMLElement>('.opponent .player-meta strong')!;
 const opponentDescription = document.querySelector<HTMLElement>('.opponent .player-meta span')!;
 let soundEnabled = true;
@@ -234,6 +254,8 @@ let blackMs = 10 * 60_000;
 let clockStartedAt: number | null = null;
 let timedOutColor: 'w' | 'b' | null = null;
 const clockHistory: ClockSnapshot[] = [];
+let localClockShouldResumeAfterPlatformPause = false;
+let platformPausedState = false;
 
 let onlinePlayerId: string | null = null;
 let onlineGame: MultiplayerGame | null = null;
@@ -619,6 +641,42 @@ function refreshClockUi(): void {
   whiteClock.classList.toggle('clock-active', active && game.turn() === 'w');
   blackClock.classList.toggle('clock-active', active && game.turn() === 'b');
 }
+
+platformManager.pauses.subscribe((paused) => {
+  sounds.setMuted('platform', paused);
+
+  // The pause controller may emit when a second reason is added while already
+  // paused. Clock state changes only on the aggregate false/true transition.
+  if (paused === platformPausedState) return;
+  platformPausedState = paused;
+
+  if (onlineMode) {
+    // Online clocks remain server-authoritative and continue while this client is hidden.
+    refreshClockUi();
+    return;
+  }
+
+  if (paused) {
+    const wasRunning = clockStartedAt !== null;
+    const expired = syncClock();
+    localClockShouldResumeAfterPlatformPause =
+      wasRunning && !expired && timedOutColor === null && !game.isGameOver();
+    clockStartedAt = null;
+    if (expired) render();
+    else refreshClockUi();
+    return;
+  }
+
+  if (
+    localClockShouldResumeAfterPlatformPause &&
+    timedOutColor === null &&
+    !game.isGameOver()
+  ) {
+    clockStartedAt = Date.now();
+  }
+  localClockShouldResumeAfterPlatformPause = false;
+  refreshClockUi();
+});
 
 function timeoutText(): string {
   if (timedOutColor === null) return '';
@@ -1220,13 +1278,15 @@ botWorker.addEventListener('error', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  sounds.setMuted('hidden', document.hidden);
+  if (document.hidden) platformManager.pause('hidden');
+  else platformManager.resume('hidden');
 });
 window.addEventListener('pagehide', () => {
   stopOnlineGameSubscription();
   rematchUnsubscribe?.();
   rematchUnsubscribe = null;
   void multiplayer?.dispose();
+  platformManager.dispose();
   sounds.dispose();
   botWorker.terminate();
 });
@@ -1255,6 +1315,22 @@ if (typeof ResizeObserver !== 'undefined') {
   window.addEventListener('resize', resizeBoard);
 }
 
+async function initializePlatform(): Promise<void> {
+  try {
+    await platformManager.initialize();
+    platformManager.ready();
+    if (!document.hidden) platformManager.gameplayStart();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Неизвестная ошибка SDK';
+    console.error('[platform] SDK initialization failed:', error);
+    if (platformTarget === 'yandex') {
+      topbarLabel.textContent = 'YANDEX SDK UNAVAILABLE';
+      topbarLabel.title = message;
+    }
+  }
+}
+
 renderer.resize(canvas.parentElement?.clientWidth ?? 320);
 render();
+void initializePlatform();
 void initializeOnline();
