@@ -101,40 +101,40 @@ describe('YandexAdapter', () => {
   it('forwards platform pause/resume while balancing gameplay lifecycle calls', async () => {
     const fake = createYandexSdk();
     const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
-    const hooks = { pause: vi.fn(), resume: vi.fn() };
-    await adapter.initialize(hooks);
+    const manager = new PlatformManager(adapter);
+    await manager.initialize();
 
-    adapter.ready();
-    adapter.gameplayStart();
+    manager.ready();
+    manager.gameplayStart();
     expect(fake.sdk.features.LoadingAPI.ready).toHaveBeenCalledOnce();
     expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledOnce();
 
     fake.handlers.get('game_api_pause')?.();
     fake.handlers.get('game_api_pause')?.();
-    expect(hooks.pause).toHaveBeenCalledOnce();
+    expect(manager.pauses.paused).toBe(true);
     expect(fake.sdk.features.GameplayAPI.stop).toHaveBeenCalledOnce();
 
     fake.handlers.get('game_api_resume')?.();
     fake.handlers.get('game_api_resume')?.();
-    expect(hooks.resume).toHaveBeenCalledOnce();
+    expect(manager.pauses.paused).toBe(false);
     expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
   });
 
   it('pauses and resumes gameplay around fullscreen ads', async () => {
     const fake = createYandexSdk();
     const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
-    const hooks = { pause: vi.fn(), resume: vi.fn() };
-    await adapter.initialize(hooks);
-    adapter.gameplayStart();
+    const manager = new PlatformManager(adapter);
+    await manager.initialize();
+    manager.gameplayStart();
 
-    const pending = adapter.showInterstitial();
+    const pending = manager.showInterstitial();
     fake.getInterstitialCallbacks()?.onOpen?.();
-    expect(hooks.pause).toHaveBeenCalledWith('ad');
+    expect(manager.pauses.activeReasons.has('ad')).toBe(true);
     expect(fake.sdk.features.GameplayAPI.stop).toHaveBeenCalledOnce();
     fake.getInterstitialCallbacks()?.onClose?.(true);
 
     await expect(pending).resolves.toBeUndefined();
-    expect(hooks.resume).toHaveBeenCalledWith('ad');
+    expect(manager.pauses.paused).toBe(false);
     expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
   });
 
@@ -154,22 +154,22 @@ describe('YandexAdapter', () => {
   it('does not resume gameplay while a platform pause overlaps an ad pause', async () => {
     const fake = createYandexSdk();
     const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
-    const hooks = { pause: vi.fn(), resume: vi.fn() };
-    await adapter.initialize(hooks);
-    adapter.gameplayStart();
+    const manager = new PlatformManager(adapter);
+    await manager.initialize();
+    manager.gameplayStart();
 
-    const pending = adapter.showInterstitial();
+    const pending = manager.showInterstitial();
     fake.getInterstitialCallbacks()?.onOpen?.();
     fake.handlers.get('game_api_pause')?.();
+    expect(manager.pauses.activeReasons).toEqual(new Set(['ad', 'platform']));
     fake.getInterstitialCallbacks()?.onClose?.(true);
 
     await expect(pending).resolves.toBeUndefined();
+    expect(manager.pauses.activeReasons).toEqual(new Set(['platform']));
     expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledOnce();
-    expect(hooks.resume).toHaveBeenCalledWith('ad');
-    expect(hooks.resume).not.toHaveBeenCalledWith('platform');
 
     fake.handlers.get('game_api_resume')?.();
-    expect(hooks.resume).toHaveBeenCalledWith('platform');
+    expect(manager.pauses.paused).toBe(false);
     expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
   });
 
@@ -248,7 +248,7 @@ describe('PauseController', () => {
 describe('PlatformManager and DevAdapter', () => {
   it('deduplicates concurrent platform initialization', async () => {
     const fake = createYandexSdk();
-    let releaseSdk: ((sdk: typeof fake.sdk) => void) | null = null;
+    let releaseSdk!: (sdk: typeof fake.sdk) => void;
     const loadSdk = vi.fn(() => new Promise<typeof fake.sdk>((resolve) => {
       releaseSdk = resolve;
     }));
