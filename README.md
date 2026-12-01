@@ -24,13 +24,11 @@ The local game is functional as a development slice. The online UI and service i
 
 Seven base SQL migrations from the source chess-online-1.0.0 archive are present in timestamp order. Three additional migrations add ranked-integrity controls, the `game-action` rate limiter and database-level room/rematch rate limits. The complete chain contains ten migrations.
 
-CI run #102 successfully:
-- applied all ten migrations to a fresh PostgreSQL 16 database with a minimal Supabase-compatible auth schema/role scaffold;
-- checked tables, RPC signatures and privileges, RLS state and Realtime publication membership;
-- executed SQL runtime cases for public matchmaking, queue heartbeat/cancel, private-room create/join, privileged CAS commits, stale version rejection, no-ply board mutation rejection, rematch request/acceptance and ELO pair/day and minimum-ply rules;
-- opened two independent PostgreSQL sessions concurrently: two matchmaking requests formed exactly one game without an orphan waiting room, and two commits using the same game version produced one success and one STALE_GAME_STATE rejection.
+Baseline CI run #102 validated the original eight-migration chain and the initial PostgreSQL runtime/concurrency checks.
 
-The same run passed npm ci, npm audit (0 vulnerabilities), 58 static SQL contract checks, TypeScript, 116 tests across 17 files, production build and Deno type checking.
+CI run #122 subsequently applied the complete ten-migration chain to a fresh PostgreSQL 16 database with a minimal Supabase-compatible auth schema/role scaffold. It checked the tables, RPC signatures and privileges, RLS state and Realtime publication membership; exercised matchmaking, private rooms, heartbeat, rematch, CAS and ELO controls; and verified ten simultaneous game-action requests against a five-request limit. The database-level room and rematch thresholds were also covered.
+
+Platform integration was checked separately in CI runs #139–#141: TypeScript, unit tests, production build, Deno check and PostgreSQL migration checks passed. The Yandex adapter tests cover signed-profile handoff, initialization fallback, pause/resume, interstitial/rewarded callbacks, overlapping pause reasons, request serialization and disposal.
 
 This is not a deployment to a real Supabase project. The parallel tests run against PostgreSQL connections and do not simulate two browser clients or actual Supabase Realtime delivery. Before enabling online play:
 1. apply the complete migration chain to a clean Supabase staging project;
