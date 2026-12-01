@@ -30,11 +30,13 @@ A checkbox is marked complete only where the current branch contains implementat
 - [ ] Add IP/device-level abuse monitoring, broader abuse telemetry and reporting tools.
 
 ## Phase 3 — platform adapters
-- [x] Verify current official Yandex Games SDK documentation and implement a typed Yandex adapter with lifecycle, signed-profile handoff and ad callbacks.
+- [x] Verify official Yandex Games SDK documentation and implement a typed Yandex adapter with lifecycle, signed-profile handoff and ad callbacks.
 - [ ] Verify current VK Bridge documentation; assess OK support separately.
-- [ ] Implement VK Bridge adapter and platform-specific release builds; connect Yandex adapter to release configuration and acceptance tests.
-- [ ] Verify signed platform launch assertions on the server.
-- [ ] Test lifecycle events, ads, purchases, leaderboards, and invitations.
+- [ ] Implement and test VK Bridge adapter and VK-specific release configuration.
+- [x] Wire Yandex adapter into the app using `VITE_PLATFORM=yandex`; add platform pause coordination, local timer/audio pause, cleanup and mocked SDK callback tests.
+- [ ] Publish to a Yandex Games test entry and verify SDK loading, focus lifecycle, signed profile behavior and ad callbacks in the real platform runtime.
+- [ ] Implement server-side verification of signed Yandex player profiles; do not treat external player IDs as Supabase identities.
+- [ ] Add actual ad placements, rewarded-reward handling, purchases, leaderboards and invitations after platform acceptance.
 
 ## Phase 4 — release readiness
 - [x] Automated typecheck, unit tests, production builds, dependency audit and PostgreSQL migration/runtime/concurrency checks.
