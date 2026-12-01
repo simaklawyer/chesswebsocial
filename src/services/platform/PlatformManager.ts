@@ -11,6 +11,7 @@ export class PlatformManager {
   private profile: PlatformProfile | null = null;
   private initialized = false;
   private initializationPromise: Promise<PlatformManagerState> | null = null;
+  private gameplayRequested = false;
 
   constructor(readonly adapter: PlatformAdapter) {}
 
@@ -24,6 +25,7 @@ export class PlatformManager {
     }).then((profile) => {
       this.profile = profile;
       this.initialized = true;
+      if (this.gameplayRequested && !this.pauses.paused) this.adapter.gameplayStart();
       return this.state;
     });
 
@@ -38,15 +40,19 @@ export class PlatformManager {
   pause(reason: Parameters<PauseController['pause']>[0]): void {
     const wasPaused = this.pauses.paused;
     this.pauses.pause(reason);
-    if (!wasPaused && this.pauses.paused) this.adapter.gameplayStop();
+    if (!wasPaused && this.pauses.paused && this.gameplayRequested) this.adapter.gameplayStop();
   }
 
   resume(reason: Parameters<PauseController['resume']>[0]): void {
+    const wasPaused = this.pauses.paused;
     this.pauses.resume(reason);
-    if (!this.pauses.paused) this.adapter.gameplayStart();
+    if (wasPaused && !this.pauses.paused && this.gameplayRequested && this.initialized) {
+      this.adapter.gameplayStart();
+    }
   }
 
   dispose(): void {
+    this.gameplayRequested = false;
     this.adapter.gameplayStop();
     this.adapter.dispose?.();
     this.pauses.clear();
@@ -74,10 +80,12 @@ export class PlatformManager {
   }
 
   gameplayStart(): void {
-    this.adapter.gameplayStart();
+    this.gameplayRequested = true;
+    if (this.initialized && !this.pauses.paused) this.adapter.gameplayStart();
   }
 
   gameplayStop(): void {
+    this.gameplayRequested = false;
     this.adapter.gameplayStop();
   }
 
