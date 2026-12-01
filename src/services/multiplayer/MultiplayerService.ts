@@ -13,6 +13,12 @@ function requireRow<T>(data: unknown, message: string): T {
   return row;
 }
 
+function formatRateLimitError(message: string): string {
+  return message.includes('GAME_RPC_RATE_LIMIT_EXCEEDED')
+    ? 'Слишком много действий. Подождите и повторите попытку.'
+    : message;
+}
+
 export type RealtimeStatus = 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED' | string;
 
 export class MultiplayerService {
@@ -67,7 +73,7 @@ export class MultiplayerService {
 
   async heartbeatWaitingGame(): Promise<MultiplayerGame | null> {
     const { data, error } = await this.client.rpc('heartbeat_my_waiting_game');
-    if (error) throw new Error(`Не удалось продлить ожидание комнаты: ${error.message}`);
+    if (error) throw new Error(`Не удалось продлить ожидание комнаты: ${formatRateLimitError(error.message)}`);
     return firstRow<MultiplayerGame>(data);
   }
 
@@ -75,7 +81,7 @@ export class MultiplayerService {
     const { data, error } = await this.client.rpc('find_or_create_game', {
       p_time_control: timeControl,
     });
-    if (error) throw new Error(`Ошибка поиска игры: ${error.message}`);
+    if (error) throw new Error(`Ошибка поиска игры: ${formatRateLimitError(error.message)}`);
     return requireRow<MultiplayerGame>(data, 'Матчмейкинг не вернул игровую комнату.');
   }
 
@@ -103,7 +109,7 @@ export class MultiplayerService {
     const { data, error } = await this.client.rpc('cancel_private_game', {
       p_game_id: gameId,
     });
-    if (error) throw new Error(`Не удалось отменить комнату: ${error.message}`);
+    if (error) throw new Error(`Не удалось отменить комнату: ${formatRateLimitError(error.message)}`);
     if (data !== true) throw new Error('Комната уже занята, завершена или недоступна для отмены.');
   }
 
@@ -111,7 +117,7 @@ export class MultiplayerService {
     const { data, error } = await this.client.rpc('cancel_public_search', {
       p_game_id: gameId,
     });
-    if (error) throw new Error(`Не удалось отменить поиск: ${error.message}`);
+    if (error) throw new Error(`Не удалось отменить поиск: ${formatRateLimitError(error.message)}`);
     if (data !== true) throw new Error('Поиск уже завершён или соперник успел подключиться.');
   }
 
@@ -280,7 +286,7 @@ export class MultiplayerService {
       ACTIVE_GAME_EXISTS: 'У одного из игроков уже есть незавершённая партия.',
       INVALID_TIME_CONTROL: 'Выбран неподдерживаемый контроль времени.',
     };
-    return known[message] ?? message;
+    return known[message] ?? formatRateLimitError(message);
   }
 
   private rematchError(message: string): string {
@@ -294,6 +300,6 @@ export class MultiplayerService {
       INVALID_REMATCH_RESPONSE: 'Не удалось определить ваш ответ на предложение.',
       INVALID_TIME_CONTROL: 'Выбран неподдерживаемый контроль времени.',
     };
-    return known[message] ?? message;
+    return known[message] ?? formatRateLimitError(message);
   }
 }
