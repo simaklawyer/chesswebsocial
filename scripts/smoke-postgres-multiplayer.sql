@@ -106,8 +106,12 @@ begin
     raise exception 'Room lifecycle rate limit did not remain at its threshold';
   end if;
 
-  -- Rematch offer writes have a separate, lower five-per-ten-minute limit.
+  -- Remove the synthetic queue entry with service_role so later matchmaking
+  -- assertions exercise an empty queue, not the rate-limit fixture.
   perform set_config('request.jwt.claim.role', 'service_role', true);
+  delete from public.games where id = v_queue.id;
+
+  -- Rematch offer writes have a separate, lower five-per-ten-minute limit.
   for v_index in 1..6 loop
     insert into public.games (white_player_id, black_player_id, status, winner)
     values (v_rate_user::text, v_rate_peer::text, 'finished', 'white')
