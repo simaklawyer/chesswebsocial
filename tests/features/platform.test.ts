@@ -263,6 +263,31 @@ describe('PlatformManager and DevAdapter', () => {
     expect(fake.sdk.getPlayer).toHaveBeenCalledOnce();
   });
 
+  it('does not start gameplay until requested and waits for startup pauses to clear', async () => {
+    const fake = createYandexSdk();
+    const manager = new PlatformManager(new YandexAdapter({ loadSdk: async () => fake.sdk as never }));
+    await manager.initialize();
+
+    manager.pause('hidden');
+    manager.gameplayStart();
+    expect(fake.sdk.features.GameplayAPI.start).not.toHaveBeenCalled();
+
+    manager.resume('hidden');
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledOnce();
+  });
+
+  it('disposes Yandex event handlers when the manager is disposed', async () => {
+    const fake = createYandexSdk();
+    const manager = new PlatformManager(new YandexAdapter({ loadSdk: async () => fake.sdk as never }));
+    await manager.initialize();
+    manager.gameplayStart();
+    manager.dispose();
+
+    expect(fake.sdk.off).toHaveBeenCalledWith('game_api_pause', expect.any(Function));
+    expect(fake.sdk.off).toHaveBeenCalledWith('game_api_resume', expect.any(Function));
+    expect(manager.state.initialized).toBe(false);
+  });
+
   it('coordinates lifecycle calls with independent manager pause reasons', async () => {
     const fake = createYandexSdk();
     const manager = new PlatformManager(new YandexAdapter({ loadSdk: async () => fake.sdk as never }));
