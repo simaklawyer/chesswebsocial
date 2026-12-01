@@ -9,6 +9,7 @@ const includes = (source, fragment, description) => {
 
 const migration = readMigration('20261130000100_ranked_integrity.sql');
 const rateLimitMigration = readMigration('20261201000100_game_action_rate_limits.sql');
+const rpcRateLimitMigration = readMigration('20261201000200_game_rpc_rate_limits.sql');
 const edge = read('../supabase/functions/game-action/index.ts');
 const clock = read('../src/services/multiplayer/serverClock.ts');
 const config = read('../supabase/config.toml');
@@ -122,6 +123,10 @@ const runtimeContracts = [
   'ply_count = 3',
   'public.consume_game_action_rate_limit(v_user4, 2, 60)',
   'The rate limiter did not persist the denied attempt',
+  'GAME_RPC_RATE_LIMIT_EXCEEDED: game_lifecycle',
+  'GAME_RPC_RATE_LIMIT_EXCEEDED: rematch',
+  'Room lifecycle rate limit did not remain at its threshold',
+  'Rematch rate limit did not remain at its threshold',
 ];
 for (const fragment of runtimeContracts) {
   includes(runtimeSmoke, fragment, `PostgreSQL runtime smoke test is missing: ${fragment}`);
@@ -158,6 +163,13 @@ includes(edge, "p_limit: 60", 'game-action rate limit is 60 requests per window'
 const rateLimitCallIndex = edge.indexOf("'consume_game_action_rate_limit'");
 const bodyReadIndex = edge.indexOf('const body = await readActionBody(request);');
 assert.ok(rateLimitCallIndex >= 0 && rateLimitCallIndex < bodyReadIndex, 'rate limit must run before parsing the request body');
+includes(rpcRateLimitMigration, 'create table if not exists public.game_rpc_rate_limits', 'room RPC rate-limit counters are stored server-side');
+includes(rpcRateLimitMigration, "'game_lifecycle'", 'room lifecycle writes use a distinct rate-limit scope');
+includes(rpcRateLimitMigration, "'rematch'", 'rematch writes use a distinct rate-limit scope');
+includes(rpcRateLimitMigration, 'before insert or update or delete on public.games', 'room lifecycle writes are guarded at the database boundary');
+includes(rpcRateLimitMigration, 'before insert or update or delete on public.rematch_offers', 'rematch writes are guarded at the database boundary');
+includes(rpcRateLimitMigration, "auth.role(), '') <> 'authenticated'", 'service-role game actions are excluded from RPC limits');
+
 includes(edge, 'reader.read()', 'request body is read incrementally with a size cap');
 includes(actionValidation, 'export function parseActionBody', 'action payload validation is shared and testable');
 includes(actionValidation, 'UUID_PATTERN', 'game IDs are validated before database access');
