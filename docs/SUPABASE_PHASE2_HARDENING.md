@@ -14,7 +14,7 @@
 6. 20261129050000_time_controls_rematches.sql — контроль времени и реванши.
 7. 20261129060000_final_release_hardening.sql — единый порядок блокировок и heartbeat ожидающих комнат.
 
-Все семь миграций перенесены в supabase/migrations в исходном порядке. Восьмая миграция 20261130000100_ranked_integrity.sql добавляет серверный ply counter и ограничения начисления ELO.
+Все семь базовых миграций перенесены в supabase/migrations в исходном порядке. Далее добавлены: `20261130000100_ranked_integrity.sql` (серверный ply counter и ограничения начисления ELO), `20261201000100_game_action_rate_limits.sql` (лимит Edge Function) и `20261201000200_game_rpc_rate_limits.sql` (лимиты room lifecycle и rematch writes).
 
 ## Изменения в текущей ветке
 
@@ -30,10 +30,12 @@
 - RPC/Realtime snapshots проходят монотонную проверку версии/времени, чтобы устаревший ответ не откатывал более новое состояние.
 - Edge Function перед чтением тела и обращением к партии проверяет атомарный fixed-window лимит: не более 60 запросов на одну Supabase Auth identity за 60 секунд.
 - Счётчик хранится в закрытой RLS-таблице `game_action_rate_limits`; RPC доступен только `service_role`. Запросы сверх лимита возвращают HTTP 429; при ошибке самого limiter endpoint работает fail-closed с HTTP 503.
+- На уровне БД добавлены отдельные fixed-window лимиты для изменений `games` от authenticated RPC: 30 операций за 60 секунд. Это включает создание/подключение/отмену комнат и heartbeat; service_role-коммиты Edge Function исключены. Удаление чужих устаревших queue rows при cleanup не списывается.
+- Изменения `rematch_offers` ограничены 5 операциями за 600 секунд на пользователя. Оба лимита применяются BEFORE-триггерами, а счётчики находятся в отдельной RLS-таблице `game_rpc_rate_limits` без доступа browser roles.
 
 ## Проверки CI
 
-CI run #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, завершился успешно:
+CI run #118, commit cd8dca919b41e6fbdf271efb3e9da3e7edba5e30, завершился успешно. Он включает 10-way rate-limit concurrency check и два PostgreSQL runtime сценария для новых DB triggers. Предыдущий baseline CI #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, также завершился успешно:
 - npm ci и npm audit — 0 vulnerabilities;
 - 58 static server-contract invariants;
 - TypeScript;
@@ -44,7 +46,9 @@ CI run #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, завершилс
 - последовательные RPC smoke tests: matchmaking, heartbeat/cancel, private rooms, CAS, rematch и ranked integrity;
 - конкурентные PostgreSQL-сессии: matchmaking формирует одну партию, CAS принимает один из двух одновременных коммитов и отклоняет второй как stale.
 
-CI run: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
+Latest CI run #118: https://github.com/simaklawyer/chesswebsocial/actions/runs/46586868742
+
+Baseline CI run #102: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
 
 ## Важное ограничение
 
@@ -55,10 +59,10 @@ CI run: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
 2. Проверить RLS и RPC permissions с реальными Supabase Auth sessions и managed database roles.
 3. Проверить Edge Function JWT, серверные часы, timeout/resign и concurrent CAS через сеть.
 4. Провести два независимых браузерных клиента через public matchmaking, private rooms, Realtime delivery, reconnect и rematch.
-5. Расширить rate limiting на matchmaking/private-room/rematch RPC, добавить abuse monitoring и мобильные browser E2E tests.
+5. Добавить IP/device-level abuse telemetry, reporting tools и мобильные browser E2E tests.
 
 ## Ограничения анти-фарминга
 
-Текущая миграция закрывает короткие партии и повторное начисление ELO одной паре за день. Она не является полной античит-системой: не обнаруживает мультиаккаунты, договорные результаты, ботов и аномальные игровые паттерны. Для публичного рейтинга дополнительно нужны лимиты на matchmaking/private-room/rematch RPC, abuse monitoring и инструменты жалоб. Текущий лимит 60/60 защищает только Edge Function `game-action` и не является IP-лимитом или полной античит-системой.
+Текущая миграция закрывает короткие партии и повторное начисление ELO одной паре за день. Она не является полной античит-системой: не обнаруживает мультиаккаунты, договорные результаты, ботов и аномальные игровые паттерны. Добавленные лимиты покрывают `game-action` (60/60), изменения комнат (30/60) и предложения реванша (5/600). Они привязаны к Supabase Auth identity, не являются IP/device-лимитами и не заменяют abuse monitoring, инструменты жалоб или полноценную античит-систему.
 
-PR #1 остаётся Draft. main не изменялась. Backend не развёртывался.
+PR #1 остаётся Draft. main не изменялась. Реальный Supabase staging deployment и двухклиентское acceptance testing ещё не выполнены.
