@@ -197,6 +197,24 @@ export default {
       if (!userId) throw new HttpError('Требуется авторизованная сессия.', 401);
       const admin = ctx.supabaseAdmin;
 
+      // Count all authenticated action attempts, including malformed payloads.
+      // Fail closed if the rate-limit store is unavailable.
+      const { data: rateLimitAllowed, error: rateLimitError } = await admin.rpc(
+        'consume_game_action_rate_limit',
+        {
+          p_user_id: userId,
+          p_limit: 60,
+          p_window_seconds: 60,
+        },
+      );
+      if (rateLimitError) {
+        console.error('[game-action] rate-limit check failed', rateLimitError.message);
+        throw new HttpError('Не удалось проверить ограничение частоты запросов.', 503);
+      }
+      if (rateLimitAllowed !== true) {
+        throw new HttpError('Слишком много действий. Повторите попытку через минуту.', 429);
+      }
+
       const body = await readActionBody(request);
 
       const { data: game, error: gameError } = await admin
