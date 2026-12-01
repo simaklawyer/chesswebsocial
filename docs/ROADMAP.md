@@ -26,7 +26,8 @@ A checkbox is marked complete only where the current branch contains implementat
 - [ ] Reconnect/recovery and two-browser-client acceptance against a real Supabase staging project.
 - [ ] Ratings and history UI.
 - [x] Per-user server-side fixed-window rate limit for the `game-action` Edge Function (60 requests per 60 seconds).
-- [ ] Extend throttling to matchmaking/private-room/rematch RPCs; add abuse monitoring and reporting tools.
+- [x] Database-level rate limits for authenticated room lifecycle writes (30/minute) and rematch-offer writes (5/10 minutes).
+- [ ] Add IP/device-level abuse monitoring, broader abuse telemetry and reporting tools.
 
 ## Phase 3 — platform adapters
 - [ ] Verify current official Yandex Games SDK documentation.
