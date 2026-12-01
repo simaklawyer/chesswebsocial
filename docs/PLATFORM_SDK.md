@@ -4,7 +4,7 @@ SDK APIs change; every adapter must be checked against current official document
 
 ## Yandex Games
 
-The current adapter is implemented in `src/services/platform/YandexAdapter.ts`.
+The Yandex adapter is implemented in `src/services/platform/YandexAdapter.ts` and is wired into `src/main.ts` through `VITE_PLATFORM=yandex`. The default `dev` mode uses `DevAdapter`; `VITE_PLATFORM=vk` currently shows an explicit warning and falls back to the safe web adapter.
 
 - Loads the platform-provided `/sdk.js` script before calling `YaGames.init()`.
 - Calls `ysdk.getPlayer({ signed: true })` first and falls back to the unsigned profile only when signed-profile initialization is unavailable.
@@ -14,6 +14,9 @@ The current adapter is implemented in `src/services/platform/YandexAdapter.ts`.
 - Handles `game_api_pause` and `game_api_resume` using independent pause reasons.
 - Wraps fullscreen and rewarded ads. A rewarded result is true only after `onRewarded` and a successful shown close callback.
 - Uses the browser share sheet as a fallback; unsupported or invalid URLs return false.
+- The application wires SDK initialization, `LoadingAPI.ready()`, `GameplayAPI.start()/stop()`, aggregate pause reasons, local clock pausing and audio muting through `PlatformManager`. Online clocks continue to use server time while the client is paused.
+- Ads are exposed through the adapter and tested with mocked SDK callbacks. No ad placement is currently triggered by the application UI, and no monetization reward is granted by a game flow yet.
+- Signed profile data is returned by `getIdentityAssertion()` as unverified input. It is not connected to Supabase identity or trusted for authorization until a server-side Yandex signature verifier is implemented and tested.
 
 Official documentation checked on 2026-12-01:
 - Connection and usage: https://yandex.com/dev/games/doc/en/sdk/sdk-about
@@ -30,9 +33,9 @@ Official project: https://github.com/VKCOM/vk-bridge
 
 ## Build targets
 
-- `dev`: local browser adapter without external platform claims.
-- `yandex`: Yandex Games adapter.
-- `vk`: planned; must fail closed until the VK adapter is implemented.
+- `dev`: default local browser adapter without external platform claims.
+- `yandex`: wired Yandex Games adapter; configure `VITE_PLATFORM=yandex` and publish through Yandex Games to provide `/sdk.js`.
+- `vk`: not implemented. Selecting `VITE_PLATFORM=vk` currently logs a warning and uses the safe web adapter; do not publish this as a VK build.
 
 ## Security and policy
 
