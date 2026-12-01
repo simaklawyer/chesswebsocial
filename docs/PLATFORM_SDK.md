@@ -34,7 +34,7 @@ Official project: https://github.com/VKCOM/vk-bridge
 ## Build targets
 
 - `dev`: default local browser adapter without external platform claims.
-- `yandex`: wired Yandex Games adapter; configure `VITE_PLATFORM=yandex` and publish through Yandex Games to provide `/sdk.js`.
+- `yandex`: wired Yandex Games adapter; configure `VITE_PLATFORM=yandex` and publish through Yandex Games to provide `/sdk.js`. Build with `VITE_PLATFORM=yandex npm run build:yandex`; CI builds and inspects this target independently.
 - `vk`: not implemented. Selecting `VITE_PLATFORM=vk` currently logs a warning and uses the safe web adapter; do not publish this as a VK build.
 
 ## Security and policy
