@@ -14,10 +14,57 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Report dependency audit
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); const v=Object.entries(a.vulnerabilities||{}).map(([name,x])=>({name,severity:x.severity,isDirect:x.isDirect,range:x.range,fixAvailable:x.fixAvailable,via:x.via.map(y=>typeof y==='string'?y:{title:y.title,url:y.url,range:y.range})})); console.log(JSON.stringify({summary:a.metadata?.vulnerabilities,details:v},null,2));"
+      - run: npm run verify:server-contract
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+      - name: Build Yandex Games production bundle
+        env:
+          VITE_PLATFORM: yandex
+        run: |
+          npm run build:yandex
+          test -f dist-yandex/index.html
+          grep -R -q "YANDEX GAMES" dist-yandex/assets
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/game-action/index.ts
+
+  verify-postgres-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: chesswebsocial_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chesswebsocial_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - name: Replay all migrations on PostgreSQL 16
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chesswebsocial_test
+        run: bash scripts/verify-postgres-migrations.sh

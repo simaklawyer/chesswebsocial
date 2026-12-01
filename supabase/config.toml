@@ -1,0 +1,4 @@
+project_id = "paoprrkctrfsigygesqn"
+
+[functions.game-action]
+verify_jwt = true
