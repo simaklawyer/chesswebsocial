@@ -37,6 +37,30 @@ begin
   values (v_user1), (v_user2), (v_user3), (v_user4)
   on conflict (id) do nothing;
 
+  -- The server-only rate limiter commits denied attempts and enforces a fixed window.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  if not public.consume_game_action_rate_limit(v_user4, 2, 60) then
+    raise exception 'The first rate-limited action was rejected';
+  end if;
+  if not public.consume_game_action_rate_limit(v_user4, 2, 60) then
+    raise exception 'The second rate-limited action was rejected';
+  end if;
+  if public.consume_game_action_rate_limit(v_user4, 2, 60) then
+    raise exception 'The rate limiter accepted an action above the configured limit';
+  end if;
+  if (select request_count from public.game_action_rate_limits where user_id = v_user4) <> 3 then
+    raise exception 'The rate limiter did not persist the denied attempt';
+  end if;
+
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  begin
+    perform public.consume_game_action_rate_limit(v_user4, 2, 60);
+    raise exception 'An authenticated browser role unexpectedly called the rate limiter';
+  exception
+    when sqlstate '42501' then
+      null;
+  end;
+
   -- Two independent authenticated users must be paired into one public game.
   perform set_config('request.jwt.claim.sub', v_user1::text, true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
