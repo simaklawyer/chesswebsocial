@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify:server-contract": "node scripts/verify-server-contract.mjs"
+    "verify:server-contract": "node scripts/verify-server-contract.mjs",
+    "build:yandex": "tsc -b && vite build --outDir dist-yandex"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",
