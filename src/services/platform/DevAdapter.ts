@@ -48,6 +48,10 @@ export class DevAdapter implements PlatformAdapter {
     return false;
   }
 
+  dispose(): void {
+    this.hooks = null;
+  }
+
   /** Exposed for tests of nested pause reasons; production adapters call hooks from SDK callbacks. */
   simulatePlatformPause(paused: boolean): void {
     if (paused) this.hooks?.pause('platform');
