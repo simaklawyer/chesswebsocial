@@ -61,6 +61,18 @@ begin
       null;
   end;
 
+  -- An expired fixed window resets atomically instead of carrying the old count forward.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  update public.game_action_rate_limits
+  set window_started_at = clock_timestamp() - interval '61 seconds'
+  where user_id = v_user4;
+  if not public.consume_game_action_rate_limit(v_user4, 2, 60) then
+    raise exception 'An expired rate-limit window was not reset';
+  end if;
+  if (select request_count from public.game_action_rate_limits where user_id = v_user4) <> 1 then
+    raise exception 'The expired rate-limit window did not reset its request count';
+  end if;
+
   -- Two independent authenticated users must be paired into one public game.
   perform set_config('request.jwt.claim.sub', v_user1::text, true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
