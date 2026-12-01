@@ -134,6 +134,10 @@ const concurrencyContracts = [
   'STALE_GAME_STATE',
   '[[ "$success_count" -eq 1',
   "select version || '|' || ply_count",
+  'run_rate_limit',
+  'public.consume_game_action_rate_limit',
+  'allowed_count',
+  'stored_count',
 ];
 for (const fragment of concurrencyContracts) {
   includes(concurrencySmoke, fragment, `PostgreSQL concurrency smoke test is missing: ${fragment}`);
