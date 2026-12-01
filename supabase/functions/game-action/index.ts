@@ -3,7 +3,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { Chess, type PieceSymbol, type Square } from 'npm:chess.js@1.4.0';
 import { winnerAfterTimeout as getTimeoutWinner } from '../../../src/services/multiplayer/timeoutRules.ts';
 import { calculateElapsedClock, nextCommittedPlyCount } from '../../../src/services/multiplayer/serverClock.ts';
-import { ActionValidationError, parseActionBody, type ActionBody } from '../../../src/services/multiplayer/actionValidation.ts';
+import { ActionValidationError, isValidContentLength, parseActionBody, type ActionBody } from '../../../src/services/multiplayer/actionValidation.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -49,7 +49,7 @@ const MAX_ACTION_BODY_BYTES = 2048;
 async function readActionBody(request: Request): Promise<ActionBody> {
   const declaredLength = request.headers.get('content-length');
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) {
+    if (!isValidContentLength(declaredLength)) {
       throw new HttpError('Некорректный размер запроса.', 400);
     }
     if (Number(declaredLength) > MAX_ACTION_BODY_BYTES) {
