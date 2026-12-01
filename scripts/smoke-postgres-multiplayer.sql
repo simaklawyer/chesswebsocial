@@ -7,6 +7,8 @@ declare
   v_user2 constant uuid := '00000000-0000-4000-8000-000000000002';
   v_user3 constant uuid := '00000000-0000-4000-8000-000000000003';
   v_user4 constant uuid := '00000000-0000-4000-8000-000000000004';
+  v_rate_user constant uuid := '00000000-0000-4000-8000-000000000005';
+  v_rate_peer constant uuid := '00000000-0000-4000-8000-000000000006';
   v_match public.games%rowtype;
   v_committed public.games%rowtype;
   v_queue public.games%rowtype;
@@ -18,6 +20,8 @@ declare
   v_rematch public.games%rowtype;
   v_white_rating integer;
   v_award_count integer;
+  v_rate_game_id uuid;
+  v_rate_message text;
   v_index integer;
   v_fens text[] := array[
     'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
@@ -34,7 +38,7 @@ declare
   v_uci text[] := array['e2e4', 'e7e5', 'g1f3', 'b8c6'];
 begin
   insert into auth.users(id)
-  values (v_user1), (v_user2), (v_user3), (v_user4)
+  values (v_user1), (v_user2), (v_user3), (v_user4), (v_rate_user), (v_rate_peer)
   on conflict (id) do nothing;
 
   -- The server-only rate limiter commits denied attempts and enforces a fixed window.
@@ -73,6 +77,68 @@ begin
     raise exception 'The expired rate-limit window did not reset its request count';
   end if;
 
+  -- Room lifecycle writes are limited at the database boundary. The first
+  -- matchmaking insert plus 29 heartbeats reaches the 30/minute threshold.
+  perform set_config('request.jwt.claim.sub', v_rate_user::text, true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  select * into v_queue from public.find_or_create_game('5+0');
+  if v_queue.status <> 'waiting' then
+    raise exception 'Rate-limit test user did not enter the waiting queue';
+  end if;
+  for v_index in 1..29 loop
+    select * into v_heartbeat from public.heartbeat_my_waiting_game();
+    if v_heartbeat.id <> v_queue.id then
+      raise exception 'Rate-limited heartbeat changed the queue identity';
+    end if;
+  end loop;
+  begin
+    perform public.heartbeat_my_waiting_game();
+    raise exception 'The room lifecycle rate limit accepted request 31';
+  exception
+    when sqlstate 'P0001' then
+      get stacked diagnostics v_rate_message = message_text;
+      if v_rate_message <> 'GAME_RPC_RATE_LIMIT_EXCEEDED: game_lifecycle' then
+        raise;
+      end if;
+  end;
+  if (select request_count from public.game_rpc_rate_limits
+      where user_id = v_rate_user and scope = 'game_lifecycle') <> 30 then
+    raise exception 'Room lifecycle rate limit did not remain at its threshold';
+  end if;
+
+  -- Rematch offer writes have a separate, lower five-per-ten-minute limit.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  for v_index in 1..6 loop
+    insert into public.games (white_player_id, black_player_id, status, winner)
+    values (v_rate_user::text, v_rate_peer::text, 'finished', 'white')
+    returning id into v_rate_game_id;
+
+    perform set_config('request.jwt.claim.role', 'authenticated', true);
+    if v_index <= 5 then
+      insert into public.rematch_offers (game_id, from_player_id, to_player_id)
+      values (v_rate_game_id, v_rate_user::text, v_rate_peer::text);
+    else
+      begin
+        insert into public.rematch_offers (game_id, from_player_id, to_player_id)
+        values (v_rate_game_id, v_rate_user::text, v_rate_peer::text);
+        raise exception 'The rematch rate limit accepted request 6';
+      exception
+        when sqlstate 'P0001' then
+          get stacked diagnostics v_rate_message = message_text;
+          if v_rate_message <> 'GAME_RPC_RATE_LIMIT_EXCEEDED: rematch' then
+            raise;
+          end if;
+      end;
+    end if;
+    perform set_config('request.jwt.claim.role', 'service_role', true);
+  end loop;
+
+  if (select request_count from public.game_rpc_rate_limits
+      where user_id = v_rate_user and scope = 'rematch') <> 5 then
+    raise exception 'Rematch rate limit did not remain at its threshold';
+  end if;
+
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
   -- Two independent authenticated users must be paired into one public game.
   perform set_config('request.jwt.claim.sub', v_user1::text, true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
