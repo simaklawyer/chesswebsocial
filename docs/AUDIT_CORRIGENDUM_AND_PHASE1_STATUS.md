@@ -401,3 +401,18 @@ Run: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
 - отдельно решить вопрос лицензирования Stockfish, прежде чем добавлять его binary.
 
 PR #1 остаётся Draft; main не изменялась. Supabase backend не развёртывался.
+
+
+## 19. Блокировка хода после истечения локально отображаемого времени
+
+В online mode ввод хода теперь блокируется сразу после того, как клиентские часы активной стороны достигают нуля. Это не объявляет результат самостоятельно: игрок может только отправить claim-timeout, а окончательный результат по-прежнему определяет серверная Edge Function по серверному времени.
+
+CI run #105, commit 91c38b4d92010bbfe9be47527065c0ecafcccec4, завершился успешно:
+- frontend job — success;
+- PostgreSQL 16 migration/runtime/concurrency job — success;
+- npm audit — 0 vulnerabilities;
+- 58 SQL contract invariants;
+- 116 tests / 17 test files;
+- TypeScript, production build и Deno check — success.
+
+Run: https://github.com/simaklawyer/chesswebsocial/actions/runs/46562476572
