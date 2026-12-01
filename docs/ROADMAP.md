@@ -30,9 +30,9 @@ A checkbox is marked complete only where the current branch contains implementat
 - [ ] Add IP/device-level abuse monitoring, broader abuse telemetry and reporting tools.
 
 ## Phase 3 — platform adapters
-- [ ] Verify current official Yandex Games SDK documentation.
+- [x] Verify current official Yandex Games SDK documentation and implement a typed Yandex adapter with lifecycle, signed-profile handoff and ad callbacks.
 - [ ] Verify current VK Bridge documentation; assess OK support separately.
-- [ ] Implement isolated adapters and platform-specific builds.
+- [ ] Implement VK Bridge adapter and platform-specific release builds; connect Yandex adapter to release configuration and acceptance tests.
 - [ ] Verify signed platform launch assertions on the server.
 - [ ] Test lifecycle events, ads, purchases, leaderboards, and invitations.
 
