@@ -82,6 +82,34 @@ describe('MultiplayerService', () => {
     });
   });
 
+  it('maps room lifecycle rate-limit errors to a readable retry message', async () => {
+    const client = createClient({
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'GAME_RPC_RATE_LIMIT_EXCEEDED: game_lifecycle' },
+      }),
+    });
+    const service = new MultiplayerService(client as never);
+
+    await expect(service.createPrivateGame('5+0')).rejects.toThrow(
+      'Не удалось создать приватную комнату: Слишком много действий. Подождите и повторите попытку.',
+    );
+  });
+
+  it('maps rematch rate-limit errors to a readable retry message', async () => {
+    const client = createClient({
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'GAME_RPC_RATE_LIMIT_EXCEEDED: rematch' },
+      }),
+    });
+    const service = new MultiplayerService(client as never);
+
+    await expect(service.requestRematch('game-1')).rejects.toThrow(
+      'Слишком много действий. Подождите и повторите попытку.',
+    );
+  });
+
   it('surfaces server error messages from Edge Function responses', async () => {
     const response = new Response(JSON.stringify({ error: 'NOT_YOUR_TURN' }), {
       status: 409,
