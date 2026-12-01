@@ -123,6 +123,7 @@ export class YandexAdapter implements PlatformAdapter {
   private adPauseActive = false;
   private adRequestPending = false;
   private disposed = false;
+  private lifecycleGeneration = 0;
 
   private readonly handlePlatformPause = (): void => {
     if (this.platformPaused) return;
@@ -144,9 +145,14 @@ export class YandexAdapter implements PlatformAdapter {
   async initialize(hooks: AdapterHooks): Promise<PlatformProfile> {
     if (this.profile) return { ...this.profile };
 
+    const generation = ++this.lifecycleGeneration;
     this.disposed = false;
     this.hooks = hooks;
     const sdk = await this.loadSdk();
+    if (this.disposed || generation !== this.lifecycleGeneration) {
+      throw new Error('YandexAdapter initialization was cancelled.');
+    }
+
     this.sdk = sdk;
     // Subscribe before the asynchronous player-profile request: startup ads can
     // pause the game while getPlayer() is still resolving.
@@ -161,12 +167,17 @@ export class YandexAdapter implements PlatformAdapter {
         // Profile display can work even when the project has no signing setup yet.
         player = await sdk.getPlayer();
       }
+      if (this.disposed || generation !== this.lifecycleGeneration) {
+        throw new Error('YandexAdapter initialization was cancelled.');
+      }
     } catch (error) {
       sdk.off('game_api_pause', this.handlePlatformPause);
       sdk.off('game_api_resume', this.handlePlatformResume);
-      this.sdk = null;
-      this.hooks = null;
-      this.platformPaused = false;
+      if (generation === this.lifecycleGeneration && this.sdk === sdk) {
+        this.sdk = null;
+        this.hooks = null;
+        this.platformPaused = false;
+      }
       throw error;
     }
 
@@ -315,6 +326,7 @@ export class YandexAdapter implements PlatformAdapter {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.lifecycleGeneration++;
 
     const sdk = this.sdk;
     sdk?.off('game_api_pause', this.handlePlatformPause);
