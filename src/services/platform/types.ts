@@ -30,6 +30,7 @@ export interface PlatformAdapter {
   /** True only when the platform confirms that the rewarded-ad reward was actually earned. */
   showRewarded(): Promise<boolean>;
   share(url: string): Promise<boolean>;
+  dispose?(): void;
 }
 
 export interface PlatformManagerState {
