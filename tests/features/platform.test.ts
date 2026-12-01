@@ -3,6 +3,183 @@ import { DevAdapter } from '../../src/services/platform/DevAdapter';
 import { PauseController } from '../../src/services/platform/PauseController';
 import { PlatformManager } from '../../src/services/platform/PlatformManager';
 
+import { YandexAdapter } from '../../src/services/platform/YandexAdapter';
+
+function createYandexSdk(options: { signature?: string; authorized?: boolean; rejectSignedPlayer?: boolean } = {}) {
+  const handlers = new Map<string, () => void>();
+  let interstitialCallbacks: {
+    onOpen?: () => void;
+    onClose?: (wasShown: boolean) => void;
+    onError?: (error: unknown) => void;
+  } | undefined;
+  let rewardedCallbacks: {
+    onOpen?: () => void;
+    onClose?: (wasShown: boolean) => void;
+    onError?: (error: unknown) => void;
+    onRewarded?: () => void;
+  } | undefined;
+  const player = {
+    signature: options.signature,
+    isAuthorized: vi.fn(() => options.authorized ?? true),
+    getUniqueID: vi.fn(() => 'yandex-player-42'),
+    getName: vi.fn(() => 'Chess Player'),
+    getPhoto: vi.fn(() => 'https://example.com/avatar.png'),
+  };
+  const sdk = {
+    getPlayer: vi.fn(async (request?: { signed?: boolean }) => {
+      if (request?.signed && options.rejectSignedPlayer) throw new Error('signed profile unavailable');
+      return player;
+    }),
+    features: {
+      LoadingAPI: { ready: vi.fn() },
+      GameplayAPI: { start: vi.fn(), stop: vi.fn() },
+    },
+    adv: {
+      showFullscreenAdv: vi.fn((input: { callbacks?: typeof interstitialCallbacks }) => {
+        interstitialCallbacks = input.callbacks;
+      }),
+      showRewardedVideo: vi.fn((input: { callbacks?: typeof rewardedCallbacks }) => {
+        rewardedCallbacks = input.callbacks;
+      }),
+    },
+    on: vi.fn((event: string, callback: () => void) => handlers.set(event, callback)),
+    off: vi.fn((event: string) => handlers.delete(event)),
+  };
+  return {
+    sdk,
+    player,
+    handlers,
+    getInterstitialCallbacks: () => interstitialCallbacks,
+    getRewardedCallbacks: () => rewardedCallbacks,
+  };
+}
+
+describe('YandexAdapter', () => {
+  it('initializes the SDK, reads the player profile and requests a signed profile', async () => {
+    const fake = createYandexSdk({ signature: 'signed-profile-token', authorized: true });
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    const hooks = { pause: vi.fn(), resume: vi.fn() };
+
+    await expect(adapter.initialize(hooks)).resolves.toEqual({
+      externalPlayerId: 'yandex-player-42',
+      displayName: 'Chess Player',
+      authorized: true,
+    });
+    expect(fake.sdk.getPlayer).toHaveBeenCalledWith({ signed: true });
+    expect(fake.sdk.on).toHaveBeenCalledWith('game_api_pause', expect.any(Function));
+    expect(fake.sdk.on).toHaveBeenCalledWith('game_api_resume', expect.any(Function));
+  });
+
+  it('forwards the signed profile unchanged but returns no assertion without a signature', async () => {
+    const signed = createYandexSdk({ signature: 'opaque.signed.profile' });
+    const signedAdapter = new YandexAdapter({ loadSdk: async () => signed.sdk as never });
+    await signedAdapter.initialize({ pause: vi.fn(), resume: vi.fn() });
+    await expect(signedAdapter.getIdentityAssertion()).resolves.toEqual({
+      platform: 'yandex',
+      payload: { playerId: 'yandex-player-42', authorized: true },
+      signature: 'opaque.signed.profile',
+    });
+
+    const unsigned = createYandexSdk();
+    const unsignedAdapter = new YandexAdapter({ loadSdk: async () => unsigned.sdk as never });
+    await unsignedAdapter.initialize({ pause: vi.fn(), resume: vi.fn() });
+    await expect(unsignedAdapter.getIdentityAssertion()).resolves.toBeNull();
+  });
+
+  it('falls back to profile-only mode when signed player initialization is unavailable', async () => {
+    const fake = createYandexSdk({ rejectSignedPlayer: true });
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    await expect(adapter.initialize({ pause: vi.fn(), resume: vi.fn() })).resolves.toMatchObject({
+      externalPlayerId: 'yandex-player-42',
+      authorized: true,
+    });
+    expect(fake.sdk.getPlayer).toHaveBeenNthCalledWith(1, { signed: true });
+    expect(fake.sdk.getPlayer).toHaveBeenNthCalledWith(2, undefined);
+    await expect(adapter.getIdentityAssertion()).resolves.toBeNull();
+  });
+
+  it('forwards platform pause/resume while balancing gameplay lifecycle calls', async () => {
+    const fake = createYandexSdk();
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    const hooks = { pause: vi.fn(), resume: vi.fn() };
+    await adapter.initialize(hooks);
+
+    adapter.ready();
+    adapter.gameplayStart();
+    expect(fake.sdk.features.LoadingAPI.ready).toHaveBeenCalledOnce();
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledOnce();
+
+    fake.handlers.get('game_api_pause')?.();
+    fake.handlers.get('game_api_pause')?.();
+    expect(hooks.pause).toHaveBeenCalledOnce();
+    expect(fake.sdk.features.GameplayAPI.stop).toHaveBeenCalledOnce();
+
+    fake.handlers.get('game_api_resume')?.();
+    fake.handlers.get('game_api_resume')?.();
+    expect(hooks.resume).toHaveBeenCalledOnce();
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses and resumes gameplay around fullscreen ads', async () => {
+    const fake = createYandexSdk();
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    const hooks = { pause: vi.fn(), resume: vi.fn() };
+    await adapter.initialize(hooks);
+    adapter.gameplayStart();
+
+    const pending = adapter.showInterstitial();
+    fake.getInterstitialCallbacks()?.onOpen?.();
+    expect(hooks.pause).toHaveBeenCalledWith('ad');
+    expect(fake.sdk.features.GameplayAPI.stop).toHaveBeenCalledOnce();
+    fake.getInterstitialCallbacks()?.onClose?.(true);
+
+    await expect(pending).resolves.toBeUndefined();
+    expect(hooks.resume).toHaveBeenCalledWith('ad');
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects fullscreen ads that were not shown and restores pause state after errors', async () => {
+    const fake = createYandexSdk();
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    const hooks = { pause: vi.fn(), resume: vi.fn() };
+    await adapter.initialize(hooks);
+
+    const pending = adapter.showInterstitial();
+    fake.getInterstitialCallbacks()?.onOpen?.();
+    fake.getInterstitialCallbacks()?.onError?.(new Error('ad error'));
+    await expect(pending).rejects.toThrow('Yandex Games не смог показать');
+    expect(hooks.resume).toHaveBeenCalledWith('ad');
+  });
+
+  it('grants rewarded-ad success only after onRewarded and a shown close callback', async () => {
+    const fake = createYandexSdk();
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    await adapter.initialize({ pause: vi.fn(), resume: vi.fn() });
+
+    const unearned = adapter.showRewarded();
+    fake.getRewardedCallbacks()?.onOpen?.();
+    fake.getRewardedCallbacks()?.onClose?.(true);
+    await expect(unearned).resolves.toBe(false);
+
+    const earned = adapter.showRewarded();
+    fake.getRewardedCallbacks()?.onOpen?.();
+    fake.getRewardedCallbacks()?.onRewarded?.();
+    fake.getRewardedCallbacks()?.onClose?.(true);
+    await expect(earned).resolves.toBe(true);
+  });
+
+  it('uses the share fallback only for valid HTTP(S) URLs', async () => {
+    const fake = createYandexSdk();
+    const share = vi.fn(async () => true);
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never, share });
+    await adapter.initialize({ pause: vi.fn(), resume: vi.fn() });
+
+    await expect(adapter.share('javascript:alert(1)')).resolves.toBe(false);
+    await expect(adapter.share('https://example.com/game')).resolves.toBe(true);
+    expect(share).toHaveBeenCalledOnce();
+  });
+});
+
 describe('PauseController', () => {
   it('keeps the game paused until every independent reason has resumed', () => {
     const pauses = new PauseController();
