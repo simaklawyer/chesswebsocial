@@ -303,6 +303,8 @@ function canCurrentPlayerMove(allowPromotion = false): boolean {
   if (onlineActionPending) return false;
   if (!onlineMode) return !botMode || game.turn() !== 'b';
   if (!onlineGame || onlineGame.status !== 'playing' || !onlinePlayerId) return false;
+  const remainingMs = game.turn() === 'w' ? whiteMs : blackMs;
+  if (remainingMs <= 0) return false;
   const sideToMoveId = game.turn() === 'w'
     ? onlineGame.white_player_id
     : onlineGame.black_player_id;
