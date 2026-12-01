@@ -35,7 +35,7 @@
 
 ## Проверки CI
 
-CI run #118, commit cd8dca919b41e6fbdf271efb3e9da3e7edba5e30, завершился успешно. Он включает 10-way rate-limit concurrency check и два PostgreSQL runtime сценария для новых DB triggers. Предыдущий baseline CI #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, также завершился успешно:
+CI run #122, commit e7537a04204733937809ee151f708798cbcab80b, завершился успешно. Он включает десять параллельных запросов на лимит 5, runtime-тесты лимитов комнат и реваншей и полный прогон PostgreSQL migrations/runtime/concurrency. Предыдущий baseline CI #102, commit e71a59f1850ee4e0f7f13a1e4742fa707c1a006d, также завершился успешно:
 - npm ci и npm audit — 0 vulnerabilities;
 - 58 static server-contract invariants;
 - TypeScript;
@@ -46,13 +46,13 @@ CI run #118, commit cd8dca919b41e6fbdf271efb3e9da3e7edba5e30, завершилс
 - последовательные RPC smoke tests: matchmaking, heartbeat/cancel, private rooms, CAS, rematch и ranked integrity;
 - конкурентные PostgreSQL-сессии: matchmaking формирует одну партию, CAS принимает один из двух одновременных коммитов и отклоняет второй как stale.
 
-Latest CI run #118: https://github.com/simaklawyer/chesswebsocial/actions/runs/46586868742
+Latest CI run #122: https://github.com/simaklawyer/chesswebsocial/actions/runs/46588360847
 
 Baseline CI run #102: https://github.com/simaklawyer/chesswebsocial/actions/runs/46561994577
 
 ## Важное ограничение
 
-Это подтверждает применение цепочки и покрытых RPC сценариев на чистом PostgreSQL 16 с совместимым тестовым scaffold. Это не означает, что миграции применены к пользовательскому Supabase project или что реальный Supabase Auth/Realtime runtime проверен.
+Это подтверждает применение всех десяти миграций и покрытых RPC/trigger сценариев на чистом PostgreSQL 16 с совместимым тестовым scaffold. Это не означает, что миграции применены к пользовательскому Supabase project или что реальный Supabase Auth/Realtime runtime проверен.
 
 До merge/deploy необходимо:
 1. Применить все восемь миграций на отдельном Supabase staging project.
