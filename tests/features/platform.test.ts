@@ -151,6 +151,43 @@ describe('YandexAdapter', () => {
     expect(hooks.resume).toHaveBeenCalledWith('ad');
   });
 
+  it('does not resume gameplay while a platform pause overlaps an ad pause', async () => {
+    const fake = createYandexSdk();
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    const hooks = { pause: vi.fn(), resume: vi.fn() };
+    await adapter.initialize(hooks);
+    adapter.gameplayStart();
+
+    const pending = adapter.showInterstitial();
+    fake.getInterstitialCallbacks()?.onOpen?.();
+    fake.handlers.get('game_api_pause')?.();
+    fake.getInterstitialCallbacks()?.onClose?.(true);
+
+    await expect(pending).resolves.toBeUndefined();
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledOnce();
+    expect(hooks.resume).toHaveBeenCalledWith('ad');
+    expect(hooks.resume).not.toHaveBeenCalledWith('platform');
+
+    fake.handlers.get('game_api_resume')?.();
+    expect(hooks.resume).toHaveBeenCalledWith('platform');
+    expect(fake.sdk.features.GameplayAPI.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('serializes ad requests and rejects an interstitial while already platform-paused', async () => {
+    const fake = createYandexSdk();
+    const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
+    await adapter.initialize({ pause: vi.fn(), resume: vi.fn() });
+
+    const pending = adapter.showInterstitial();
+    expect(await adapter.showRewarded()).toBe(false);
+    fake.getInterstitialCallbacks()?.onClose?.(true);
+    await expect(pending).resolves.toBeUndefined();
+
+    fake.handlers.get('game_api_pause')?.();
+    await expect(adapter.showInterstitial()).rejects.toThrow(/приостановлена платформой/);
+    fake.handlers.get('game_api_resume')?.();
+  });
+
   it('grants rewarded-ad success only after onRewarded and a shown close callback', async () => {
     const fake = createYandexSdk();
     const adapter = new YandexAdapter({ loadSdk: async () => fake.sdk as never });
