@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { winnerAfterTimeout } from './services/multiplayer/timeoutRules';
 import { MultiplayerService } from './services/multiplayer/MultiplayerService';
+import { shouldApplyGameSnapshot } from './services/multiplayer/snapshotOrdering';
 import { isSupabaseConfigured } from './services/supabase/client';
 import type { MultiplayerGame, RematchOffer, TimeControl } from './services/multiplayer/types';
 import { CanvasChessRenderer } from './render/CanvasChessRenderer';
@@ -314,15 +315,9 @@ function stopOnlineGameSubscription(): void {
   stopHeartbeat();
 }
 
-function applyOnlineGame(state: MultiplayerGame, fromRealtime = false): void {
+function applyOnlineGame(state: MultiplayerGame): void {
   if (!multiplayer || !onlinePlayerId) return;
-  if (fromRealtime && onlineGame?.id === state.id) {
-    if (state.version < onlineGame.version) return;
-    if (
-      state.version === onlineGame.version &&
-      Date.parse(state.updated_at) <= Date.parse(onlineGame.updated_at)
-    ) return;
-  }
+  if (!shouldApplyGameSnapshot(onlineGame, state)) return;
 
   const previousId = onlineGame?.id ?? null;
   if (previousId !== state.id) stopOnlineGameSubscription();
@@ -367,7 +362,7 @@ function applyOnlineGame(state: MultiplayerGame, fromRealtime = false): void {
   if (previousId !== state.id) {
     gameUnsubscribe = multiplayer.subscribeToGame(
       state.id,
-      (incoming) => applyOnlineGame(incoming, true),
+      (incoming) => applyOnlineGame(incoming),
       (channelStatus) => {
         if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT') {
           setOnlineNotice('Связь с комнатой восстанавливается', 'Доска остаётся доступной для просмотра; состояние синхронизируется с сервером.');
@@ -390,7 +385,7 @@ function applyOnlineGame(state: MultiplayerGame, fromRealtime = false): void {
       if (!onlineGame || onlineGame.status !== 'waiting' || !multiplayer) return;
       try {
         const refreshed = await multiplayer.heartbeatWaitingGame();
-        if (refreshed) applyOnlineGame(refreshed, true);
+        if (refreshed) applyOnlineGame(refreshed);
         else {
           stopHeartbeat();
           setOnlineNotice('Ожидание завершено', 'Комната больше не находится в очереди. Создайте новый поиск или войдите по коду.');
