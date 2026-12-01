@@ -10,18 +10,49 @@ export class PlatformManager {
   readonly pauses = new PauseController();
   private profile: PlatformProfile | null = null;
   private initialized = false;
+  private initializationPromise: Promise<PlatformManagerState> | null = null;
 
   constructor(readonly adapter: PlatformAdapter) {}
 
   async initialize(): Promise<PlatformManagerState> {
     if (this.initialized) return this.state;
-    const profile = await this.adapter.initialize({
-      pause: (reason) => this.pauses.pause(reason),
-      resume: (reason) => this.pauses.resume(reason),
+    if (this.initializationPromise) return this.initializationPromise;
+
+    const pending = this.adapter.initialize({
+      pause: (reason) => this.pause(reason),
+      resume: (reason) => this.resume(reason),
+    }).then((profile) => {
+      this.profile = profile;
+      this.initialized = true;
+      return this.state;
     });
-    this.profile = profile;
-    this.initialized = true;
-    return this.state;
+
+    this.initializationPromise = pending;
+    try {
+      return await pending;
+    } finally {
+      if (this.initializationPromise === pending) this.initializationPromise = null;
+    }
+  }
+
+  pause(reason: Parameters<PauseController['pause']>[0]): void {
+    const wasPaused = this.pauses.paused;
+    this.pauses.pause(reason);
+    if (!wasPaused && this.pauses.paused) this.adapter.gameplayStop();
+  }
+
+  resume(reason: Parameters<PauseController['resume']>[0]): void {
+    this.pauses.resume(reason);
+    if (!this.pauses.paused) this.adapter.gameplayStart();
+  }
+
+  dispose(): void {
+    this.adapter.gameplayStop();
+    this.adapter.dispose?.();
+    this.pauses.clear();
+    this.profile = null;
+    this.initialized = false;
+    this.initializationPromise = null;
   }
 
   get state(): PlatformManagerState {
